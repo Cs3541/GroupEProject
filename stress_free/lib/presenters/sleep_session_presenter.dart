@@ -73,4 +73,20 @@ class SleepSessionPresenter {
       return false;
     } 
   }
+
+  List<SleepSession> getFilteredSessions(DateTime? startDate) {
+    List<SleepSession> filteredSessions = [];
+    if (startDate != null) {
+      for (SleepSession ss in sleepSessions) {
+      
+        if (!ss.sleepTime.isBefore(startDate)) { 
+          filteredSessions.add(ss); 
+        }
+        
+      }
+    } else {
+      filteredSessions = sleepSessions.toList();
+    }
+    return filteredSessions;
+  }
 }

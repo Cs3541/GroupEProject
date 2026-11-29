@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import '../models/sleep_session_model.dart';
 import '../presenters/sleep_session_presenter.dart';
 
 class SleepStatsScreen extends StatefulWidget {
-  const SleepStatsScreen({super.key, this.sPresenter});
-  final SleepSessionPresenter? sPresenter;
+  const SleepStatsScreen({super.key, required this.sPresenter});
+  final SleepSessionPresenter sPresenter;
 
   @override
   State<SleepStatsScreen> createState() => _SleepStatsScreenState();
@@ -13,12 +14,35 @@ class SleepStatsScreen extends StatefulWidget {
 class _SleepStatsScreenState extends State<SleepStatsScreen> {
   final List<String> _periodFilters = ['Past Week', 'Past Month', 'Past 3 Months', 'Past 6 Months', 'Past Year', 'All Time' ];
   late String _selectedPeriod;
+  late List<SleepSession> _filteredSessions;
 
    @override
   void initState() {
     super.initState();
     _selectedPeriod = _periodFilters[0];
+    DateTime? startingDate = selectSampleStart(_selectedPeriod);
+    _filteredSessions = widget.sPresenter.getFilteredSessions(startingDate);
+  }
 
+  Future<void> _initStats() async {} // for verifying sessions are loaded first
+
+  DateTime? selectSampleStart(String period) {
+    DateTime currentDate = DateTime.now();
+    if (period == _periodFilters[0]) {
+      return currentDate.subtract(Duration(days: 7));
+    } else if (period == _periodFilters[1]) {
+      return currentDate.subtract(Duration(days: 30));
+    } else if (period == _periodFilters[2]) {
+      return currentDate.subtract(Duration(days: 90));
+    } else if (period == _periodFilters[3]) {
+      return currentDate.subtract(Duration(days: 180));
+    } else if (period == _periodFilters[4]) {
+      return currentDate.subtract(Duration(days: 365));
+    } else if (period == _periodFilters[5]) {
+      return null; // getFilteredSessions handles  
+    } else {
+      return null;
+    }
   }
 
   @override
@@ -40,6 +64,8 @@ class _SleepStatsScreenState extends State<SleepStatsScreen> {
                   onChanged: (String? newPeriod) {
                     setState(() {
                       _selectedPeriod = newPeriod!;
+                      DateTime? startingDate = selectSampleStart(_selectedPeriod);
+                      _filteredSessions = widget.sPresenter.getFilteredSessions(startingDate);
                     });
                   },
                 )
