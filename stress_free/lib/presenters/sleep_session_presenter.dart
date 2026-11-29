@@ -7,6 +7,8 @@ class SleepSessionPresenter {
   List<SleepSession> get sleepSessions => _sleepSessions;
   SleepSession? get activeSession => _activeSession;
 
+  
+
   Future<void> loadSessions() async {
     final sessions = await SleepSession.fetchSessions();
     _sleepSessions.clear();

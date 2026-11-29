@@ -5,6 +5,7 @@ import 'alarm_settings_screen.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'dart:async';
 import '../views/homescreen.dart';
+import 'sleep_stats_screen.dart';
 
 class MainAlarmScreen extends StatefulWidget {
   const MainAlarmScreen({super.key, this.aPresenter, this.sPresenter});
@@ -256,6 +257,20 @@ class _MainAlarmScreenState extends State<MainAlarmScreen> {
             )
           ],
         ),
+      ),
+      floatingActionButton: FloatingActionButton.small(
+        heroTag: 'sleep_statistics',
+        tooltip: 'View sleep statistics',
+        onPressed: () {
+          Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => SleepStatsScreen(
+                sPresenter: _sleepPresenter,
+              ),
+            ),
+          );
+        },
+        child: const Icon(Icons.bar_chart),
       ),
     );
   }
