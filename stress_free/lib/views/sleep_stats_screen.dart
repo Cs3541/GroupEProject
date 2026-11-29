@@ -14,17 +14,25 @@ class SleepStatsScreen extends StatefulWidget {
 class _SleepStatsScreenState extends State<SleepStatsScreen> {
   final List<String> _periodFilters = ['Past Week', 'Past Month', 'Past 3 Months', 'Past 6 Months', 'Past Year', 'All Time' ];
   late String _selectedPeriod;
-  late List<SleepSession> _filteredSessions;
+  bool _isLoading = true;
+  List<SleepSession> _filteredSessions = [];
 
    @override
   void initState() {
     super.initState();
     _selectedPeriod = _periodFilters[0];
-    DateTime? startingDate = selectSampleStart(_selectedPeriod);
-    _filteredSessions = widget.sPresenter.getFilteredSessions(startingDate);
+    _initStats();
+
   }
 
-  Future<void> _initStats() async {} // for verifying sessions are loaded first
+  Future<void> _initStats() async {
+    await widget.sPresenter.loadSessions();
+    DateTime? startingDate = selectSampleStart(_selectedPeriod);
+    setState(() {
+      _filteredSessions = widget.sPresenter.getFilteredSessions(startingDate);
+      _isLoading = false;
+    });
+  } 
 
   DateTime? selectSampleStart(String period) {
     DateTime currentDate = DateTime.now();
@@ -49,49 +57,53 @@ class _SleepStatsScreenState extends State<SleepStatsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
        appBar: AppBar(title: Text('Sleep Statistics')),
-       body: SingleChildScrollView(
-        child: Column(
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Time Period:'),
-                DropdownButton<String>(
-                  value: _selectedPeriod,
-                  items: _periodFilters.map((period) {
-                    return DropdownMenuItem<String>(value: period, child: Text(period));
-                  }).toList(),
-                  onChanged: (String? newPeriod) {
-                    setState(() {
-                      _selectedPeriod = newPeriod!;
-                      DateTime? startingDate = selectSampleStart(_selectedPeriod);
-                      _filteredSessions = widget.sPresenter.getFilteredSessions(startingDate);
-                    });
-                  },
-                )
-              ],
-            ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [Text('Sample Size: ')]
-            ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [Text('Average Sleep Duration: ')]
-            ),
+       body: _isLoading ? Center(child: CircularProgressIndicator()):
+        SingleChildScrollView(
+          child: Column(
+            children: [
               Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [Text('Average Bedtime: ')]
-            ),
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('Time Period:'),
+                  DropdownButton<String>(
+                    value: _selectedPeriod,
+                    items: _periodFilters.map((period) {
+                      return DropdownMenuItem<String>(value: period, child: Text(period));
+                    }).toList(),
+                    onChanged: (String? newPeriod) {
+                      setState(() {
+                        _selectedPeriod = newPeriod!;
+                        DateTime? startingDate = selectSampleStart(_selectedPeriod);
+                        _filteredSessions = widget.sPresenter.getFilteredSessions(startingDate);
+                      });
+                    },
+                  )
+                ],
+              ),
               Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [Text('Average Wake Up Time: ')]
-            ),
-            Text('Sleep Duration Over Time:'),
-            Text('Sleep Dueration Graph goes here')
-          ]
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('Sample Size: '),
+                  Text(widget.sPresenter.getSampleSize(_filteredSessions).toString())
+                  ]
+              ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [Text('Average Sleep Duration: ')]
+              ),
+                Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [Text('Average Bedtime: ')]
+              ),
+                Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [Text('Average Wake Up Time: ')]
+              ),
+              Text('Sleep Duration Over Time:'),
+              Text('Sleep Dueration Graph goes here')
+            ]
+          )
         )
-       )
     );
   }
 }

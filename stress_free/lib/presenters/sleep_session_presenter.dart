@@ -89,4 +89,8 @@ class SleepSessionPresenter {
     }
     return filteredSessions;
   }
+
+  int getSampleSize(List<SleepSession> sessions) {
+    return sessions.length;
+  }
 }
