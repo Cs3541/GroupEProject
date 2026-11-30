@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/sleep_session_model.dart';
 import '../presenters/sleep_session_presenter.dart';
+import 'package:intl/intl.dart';
 
 class SleepStatsScreen extends StatefulWidget {
   const SleepStatsScreen({super.key, required this.sPresenter});
@@ -16,6 +17,7 @@ class _SleepStatsScreenState extends State<SleepStatsScreen> {
   late String _selectedPeriod;
   bool _isLoading = true;
   List<SleepSession> _filteredSessions = [];
+  int _sampleSize = 0; 
 
    @override
   void initState() {
@@ -30,6 +32,7 @@ class _SleepStatsScreenState extends State<SleepStatsScreen> {
     DateTime? startingDate = selectSampleStart(_selectedPeriod);
     setState(() {
       _filteredSessions = widget.sPresenter.getFilteredSessions(startingDate);
+      _sampleSize = widget.sPresenter.getSampleSize(_filteredSessions);
       _isLoading = false;
     });
   } 
@@ -55,6 +58,18 @@ class _SleepStatsScreenState extends State<SleepStatsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    Duration avgDuration = widget.sPresenter.getAvgSleepDuration(_filteredSessions, _sampleSize);
+    String avgDurationHours = avgDuration.inHours.toString();
+    String avgDurationMinutes = avgDuration.inMinutes.remainder(60).toString();
+    DateTime? avgSleepTime = widget.sPresenter.getAvgSleepTime(_filteredSessions, _sampleSize);
+    String formattedSleepAvg = avgSleepTime == null 
+      ? 'N/A'
+      :DateFormat('h:mm a').format(avgSleepTime);
+    DateTime? avgWakeUpTime = widget.sPresenter.getAvgWakeUpTime(_filteredSessions, _sampleSize);
+    String formattedWakeAvg = avgWakeUpTime == null
+      ? 'N/A'
+      :DateFormat('h:mm a').format(avgWakeUpTime);
+  
     return Scaffold(
        appBar: AppBar(title: Text('Sleep Statistics')),
        body: _isLoading ? Center(child: CircularProgressIndicator()):
@@ -71,11 +86,14 @@ class _SleepStatsScreenState extends State<SleepStatsScreen> {
                       return DropdownMenuItem<String>(value: period, child: Text(period));
                     }).toList(),
                     onChanged: (String? newPeriod) {
-                      setState(() {
-                        _selectedPeriod = newPeriod!;
-                        DateTime? startingDate = selectSampleStart(_selectedPeriod);
-                        _filteredSessions = widget.sPresenter.getFilteredSessions(startingDate);
-                      });
+                      if (newPeriod != null) {
+                        setState(() {
+                          _selectedPeriod = newPeriod;
+                          DateTime? startingDate = selectSampleStart(_selectedPeriod);
+                          _filteredSessions = widget.sPresenter.getFilteredSessions(startingDate);
+                          _sampleSize = widget.sPresenter.getSampleSize(_filteredSessions);
+                        });
+                      }
                     },
                   )
                 ],
@@ -84,20 +102,29 @@ class _SleepStatsScreenState extends State<SleepStatsScreen> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text('Sample Size: '),
-                  Text(widget.sPresenter.getSampleSize(_filteredSessions).toString())
+                  Text('$_sampleSize Sleep Sessions Tracked')
                   ]
               ),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [Text('Average Sleep Duration: ')]
+                children: [
+                  Text('Average Sleep Duration: '),
+                  Text("$avgDurationHours h  $avgDurationMinutes m")
+                  ]
               ),
                 Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [Text('Average Bedtime: ')]
+                children: [
+                  Text('Average Bedtime: '),
+                  Text(formattedSleepAvg)
+                  ]
               ),
                 Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [Text('Average Wake Up Time: ')]
+                children: [
+                  Text('Average Wake Up Time: '),
+                  Text(formattedWakeAvg)
+                  ]
               ),
               Text('Sleep Duration Over Time:'),
               Text('Sleep Dueration Graph goes here')

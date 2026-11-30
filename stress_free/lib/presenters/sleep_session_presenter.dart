@@ -78,19 +78,67 @@ class SleepSessionPresenter {
     List<SleepSession> filteredSessions = [];
     if (startDate != null) {
       for (SleepSession ss in sleepSessions) {
-      
         if (!ss.sleepTime.isBefore(startDate)) { 
           filteredSessions.add(ss); 
         }
-        
       }
     } else {
       filteredSessions = sleepSessions.toList();
     }
     return filteredSessions;
   }
-
+  
   int getSampleSize(List<SleepSession> sessions) {
     return sessions.length;
+  }
+
+  Duration getAvgSleepDuration(List<SleepSession> sessions, int n) {
+    if (n == 0) {return Duration.zero;}
+    Duration total = Duration.zero;
+    for (SleepSession ss in sessions) {
+      Duration duration = ss.calcSleepDuration()!;
+      total = total + duration;
+    }
+    return Duration(seconds: total.inSeconds ~/ n);
+  }
+
+  DateTime? getAvgSleepTime(List<SleepSession> sessions, int n) {
+    if (n == 0) {return null;}
+    int minsAfterMidnight = 0;
+    for (SleepSession ss in sessions) {
+      int minutes = ss.sleepTime.hour * 60 + ss.sleepTime.minute;
+      if (ss.sleepTime.hour >= 0 && ss.sleepTime.hour < 12) {
+        minutes = minutes + 1440;
+      }
+      minsAfterMidnight = minsAfterMidnight + minutes;
+    }
+    double avgInMinutes = minsAfterMidnight / n;
+    int roundedAvg = avgInMinutes.round();
+    int avgHour = (roundedAvg ~/ 60) % 24;
+    int avgMinute = roundedAvg.remainder(60);
+    DateTime now = DateTime.now();
+    return DateTime(now.year, now.month, now.day, avgHour, avgMinute);
+  }
+
+
+  DateTime? getAvgWakeUpTime(List<SleepSession> sessions, int n) {
+    if (n == 0) {return null;}
+    int minsAfterNoon = 0;
+    for (SleepSession ss in sessions) {
+      if (ss.wakeUpTime != null) {
+        int minutes = ss.wakeUpTime!.hour * 60 + ss.wakeUpTime!.minute;
+        if (ss.wakeUpTime!.hour >= 12 && ss.wakeUpTime!.hour < 24) {
+          minutes = minutes + 1440;
+        }
+        minsAfterNoon = minsAfterNoon + minutes;
+      }
+      
+    }
+    double avgInMinutes = minsAfterNoon / n;
+    int roundedAvg = avgInMinutes.round();
+    int avgHour = (roundedAvg ~/ 60) % 24;
+    int avgMinute = roundedAvg.remainder(60);
+    DateTime now = DateTime.now();
+    return DateTime(now.year, now.month, now.day, avgHour, avgMinute);
   }
 }
