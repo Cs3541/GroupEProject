@@ -1,17 +1,24 @@
-import 'package:flutter/material.dart';
 
-class NavCard extends StatelessWidget{
+import 'package:flutter/material.dart';
+import 'package:stress_free/models/theme_manager.dart';
+
+class NavCard extends StatelessWidget {
   final VoidCallback onPressed;
   final String title;
-  final Color backgroundColor;
 
-  const NavCard({required this.onPressed, required this.title, required this.backgroundColor, super.key});
+  const NavCard({
+    required this.onPressed,
+    required this.title,
+    super.key,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final palette = ThemeManager.instance.currentPalette;
+
     return Card(
       margin: const EdgeInsets.only(bottom: 16),
-      color: backgroundColor,
+      color: palette.secondary,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onPressed,
@@ -21,16 +28,16 @@ class NavCard extends StatelessWidget{
             vertical: 80,
             horizontal: 24,
           ),
-        child: Text(
-          title,
-          style: const TextStyle(
-            fontSize: 36,
-            fontWeight: FontWeight.bold,
-            color: Colors.black,
+          child: Text(
+            title,
+            style: TextStyle(
+              fontSize: 36,
+              fontWeight: FontWeight.bold,
+              color: palette.textColor,
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
   }
 }
