@@ -1,5 +1,8 @@
+
 import 'package:firebase_auth/firebase_auth.dart';
+
 import '../models/notification_settings_model.dart';
+import '../models/affirmation_notification_service.dart';
 
 abstract class NotificationView {
   void onSettingsLoaded();
@@ -10,6 +13,9 @@ abstract class NotificationView {
 class NotificationPresenter {
   final NotificationView view;
   final NotificationSettingsModel model;
+
+  final AffirmationNotificationService notificationService =
+      AffirmationNotificationService.instance;
 
   NotificationPresenter({
     required this.view,
@@ -40,7 +46,14 @@ class NotificationPresenter {
         throw Exception('User is not logged in');
       }
 
+      // Save preferences to Firestore.
       await model.saveSettings(user.uid);
+
+      // Update scheduled notifications.
+      await notificationService.scheduleAffirmations(
+        userId: user.uid,
+        settings: model,
+      );
 
       view.onSettingsSaved();
     } catch (e) {

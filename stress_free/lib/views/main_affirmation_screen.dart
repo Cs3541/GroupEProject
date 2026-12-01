@@ -4,6 +4,8 @@ import '../presenters/affirmation_presenter.dart';
 import '../models/affirmation_model.dart';
 import '../views/homescreen.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import '../models/notification_settings_model.dart';
+import '../models/affirmation_notification_service.dart';
 
 class MainAffirmationScreen extends StatefulWidget {
   const MainAffirmationScreen({super.key});
@@ -26,17 +28,48 @@ class _MainAffirmationScreenState extends State<MainAffirmationScreen> {
     super.initState();
     _loadAffirmations();
   }
-    Future<void> _loadAffirmations() async {
-      final userId = FirebaseAuth.instance.currentUser!.uid;
-      final affirmations = await _presenter.loadAffirmations(userId);
+    
+  Future<void> _loadAffirmations() async {
+    final user = FirebaseAuth.instance.currentUser;
+
+    if (user == null) return;
+
+    final userId = user.uid;
+
+    try {
+      final affirmations =
+          await _presenter.loadAffirmations(userId);
+
+      final settings =
+          await NotificationSettingsModel.loadForUser(userId);
+
+      await AffirmationNotificationService.instance
+          .scheduleAffirmations(
+        userId: userId,
+        settings: settings,
+      );
+
       if (!mounted) return;
+
       setState(() {
         _affirmations = affirmations;
         _isLoading = false;
       });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _isLoading = false;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to load affirmations.'),
+        ),
+      );
+    }
   }
 
-// Screen build method
 @override
 Widget build(BuildContext context) {
   //If loading show a loading indicator, otherwise show the affirmations
@@ -125,6 +158,14 @@ Widget build(BuildContext context) {
                     final userId = FirebaseAuth.instance.currentUser!.uid;
                     try {
                       await _presenter.toggleFavorite(userId, affirmation,);
+                      final settings = await NotificationSettingsModel.loadForUser(userId);
+                      if (settings.isFavoritesOnly) {
+                        await AffirmationNotificationService.instance
+                            .scheduleAffirmations(
+                          userId: userId,
+                          settings: settings,
+                        );
+                      }
                     } catch (e) {
                       if (!mounted) return;
                       setState(() {
