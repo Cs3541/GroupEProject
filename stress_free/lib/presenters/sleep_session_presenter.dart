@@ -141,4 +141,29 @@ class SleepSessionPresenter {
     DateTime now = DateTime.now();
     return DateTime(now.year, now.month, now.day, avgHour, avgMinute);
   }
+
+  List<List<double>> getGraphData(List<SleepSession> sessions) {
+    List<SleepSession> dataSessions = sortSessions(sessions);
+    List<List<double>> dataPoints = [];
+    double x;
+    double y;
+    if (dataSessions.isEmpty) {
+      return dataPoints;
+    }
+    SleepSession referenceDate = dataSessions[0];
+    for (SleepSession ss in dataSessions) {
+      Duration daysBetween = ss.sleepTime.difference(referenceDate.sleepTime);
+      x = daysBetween.inSeconds / Duration.secondsPerDay;
+      Duration? duration = ss.calcSleepDuration();
+      y = duration!.inMicroseconds / 3600000000.0;
+      dataPoints.add([x, y]);
+    }
+    return dataPoints;
+  }
+
+  List<SleepSession> sortSessions(List<SleepSession> sessions) {
+    List<SleepSession> sortedSessions = sessions.toList();
+    sortedSessions.sort((a, b) => a.sleepTime.compareTo(b.sleepTime));
+    return sortedSessions;
+  }
 }

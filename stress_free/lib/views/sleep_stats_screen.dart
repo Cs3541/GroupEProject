@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/sleep_session_model.dart';
 import '../presenters/sleep_session_presenter.dart';
 import 'package:intl/intl.dart';
+import 'package:fl_chart/fl_chart.dart';
 
 class SleepStatsScreen extends StatefulWidget {
   const SleepStatsScreen({super.key, required this.sPresenter});
@@ -17,7 +18,7 @@ class _SleepStatsScreenState extends State<SleepStatsScreen> {
   late String _selectedPeriod;
   bool _isLoading = true;
   List<SleepSession> _filteredSessions = [];
-  int _sampleSize = 0; 
+  int _sampleSize = 0;
 
    @override
   void initState() {
@@ -56,11 +57,27 @@ class _SleepStatsScreenState extends State<SleepStatsScreen> {
     }
   }
 
+  double getGraphInterval() {
+    if (_selectedPeriod == _periodFilters[0]) {return 1;
+    } else if (_selectedPeriod == _periodFilters[1]) {return 3;
+    }  else if (_selectedPeriod == _periodFilters[2]) { return 7;
+    }  else if (_selectedPeriod == _periodFilters[3]) {return 14; 
+    } else {return 30;}
+  }
+  String formatTimeText(double value) {
+    int totalMins = (value*60).round();
+    int hours = totalMins~/60;
+    int minutes = totalMins.remainder(60);
+    if (minutes == 0) {
+      return "${hours}h";
+    } else {
+      return "${hours}h${minutes}m";
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     Duration avgDuration = widget.sPresenter.getAvgSleepDuration(_filteredSessions, _sampleSize);
-    String avgDurationHours = avgDuration.inHours.toString();
-    String avgDurationMinutes = avgDuration.inMinutes.remainder(60).toString();
     DateTime? avgSleepTime = widget.sPresenter.getAvgSleepTime(_filteredSessions, _sampleSize);
     String formattedSleepAvg = avgSleepTime == null 
       ? 'N/A'
@@ -69,17 +86,28 @@ class _SleepStatsScreenState extends State<SleepStatsScreen> {
     String formattedWakeAvg = avgWakeUpTime == null
       ? 'N/A'
       :DateFormat('h:mm a').format(avgWakeUpTime);
+    List<List<double>> graphPoints = widget.sPresenter.getGraphData(_filteredSessions);
+    List<FlSpot> spots = graphPoints.map((row) {
+      double x = row[0];
+      double y = row[1];
+      return FlSpot(x, y);
+    }).toList();
+    List<SleepSession> sortedSessions = widget.sPresenter.sortSessions(_filteredSessions);
+    DateTime? reference = sortedSessions.isEmpty
+      ? null
+      : sortedSessions[0].sleepTime;
   
     return Scaffold(
-       appBar: AppBar(title: Text('Sleep Statistics')),
-       body: _isLoading ? Center(child: CircularProgressIndicator()):
+      appBar: AppBar(title: Text('Sleep Statistics')),
+      body: _isLoading ? Center(child: CircularProgressIndicator()):
         SingleChildScrollView(
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('Time Period:'),
+                  Text('Time Period:', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
                   DropdownButton<String>(
                     value: _selectedPeriod,
                     items: _periodFilters.map((period) {
@@ -98,36 +126,112 @@ class _SleepStatsScreenState extends State<SleepStatsScreen> {
                   )
                 ],
               ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Sample Size: '),
-                  Text('$_sampleSize Sleep Sessions Tracked')
+                  Text('Sample Size: ', 
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                  Text('$_sampleSize Sleep Sessions in $_selectedPeriod', style: TextStyle(fontSize: 30))
                   ]
               ),
-              Row(
+              Column(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('Average Sleep Duration: '),
-                  Text("$avgDurationHours h  $avgDurationMinutes m")
+                  Text('Average Sleep Duration: ', 
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                  Text(formatTimeText(avgDuration.inMinutes/60), style: TextStyle(fontSize: 30))
                   ]
               ),
-                Row(
+              Column(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('Average Bedtime: '),
-                  Text(formattedSleepAvg)
+                  Text('Average Bedtime: ', 
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                  Text(formattedSleepAvg, style: TextStyle(fontSize: 30))
                   ]
               ),
-                Row(
+              Column(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('Average Wake Up Time: '),
-                  Text(formattedWakeAvg)
+                  Text('Average Wake Up Time: ', 
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                  Text(formattedWakeAvg, style: TextStyle(fontSize: 30))
                   ]
               ),
-              Text('Sleep Duration Over Time:'),
-              Text('Sleep Dueration Graph goes here')
+              Text('Sleep Duration Over Time:', 
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+              SizedBox(
+                height: 300,
+                width: 400,
+                child: 
+                  LineChart(
+                    LineChartData(
+                      lineTouchData: LineTouchData(
+                        enabled: true,
+                        touchTooltipData: LineTouchTooltipData(
+                          getTooltipItems: (touchedSpots) {
+                            return touchedSpots.map((spot) {
+                              return LineTooltipItem(
+                                formatTimeText(spot.y),
+                                const TextStyle(color: Colors.white)
+                              );
+                            }).toList();
+                          },
+                        ),
+                      ),
+                      maxX: _filteredSessions.isNotEmpty
+                        ? spots.map((s) => s.x).reduce((a, b) => a > b ? a : b) + 0.25
+                        : 1,
+                      minY: _filteredSessions.isNotEmpty
+                        ? spots.map((s) => s.y).reduce((a, b) => a < b ? a : b) - 0.25
+                        :1,
+                      maxY: _filteredSessions.isNotEmpty
+                        ? spots.map((s) => s.y).reduce((a, b) => a> b ? a : b) + 0.25
+                        : 1,
+                      titlesData: FlTitlesData(
+                        topTitles: AxisTitles(
+                          sideTitles: SideTitles(showTitles: false)
+                        ),
+                        rightTitles: AxisTitles(
+                          sideTitles: SideTitles(showTitles: false)
+                        ),
+                        leftTitles: AxisTitles(
+                          sideTitles: SideTitles(
+                            showTitles: true,
+                            reservedSize: 55,
+                            getTitlesWidget: (value, meta) {
+                              if (value == meta.max || value == meta.min) {
+                                return const SizedBox.shrink();
+                              }
+                              return Text(formatTimeText(value));
+                            },
+                          )
+                        ),
+                        bottomTitles: AxisTitles(
+                          sideTitles: SideTitles(
+                            showTitles: true,
+                            interval: getGraphInterval(),
+                            getTitlesWidget: (value, meta) {
+                              if (reference == null) {
+                                return const Text('');
+                              }
+                              if (value == meta.max) {
+                                return const SizedBox.shrink();
+                              }
+                              DateTime date = reference.add(Duration(days: value.toInt()));
+                              return Text(DateFormat('M/d').format(date));   
+                            }
+                          )
+                        )
+                      ),
+                      lineBarsData: [
+                        LineChartBarData(
+                          spots: spots
+                        )
+                      ]
+                    ) 
+                  )
+              )
             ]
           )
         )
