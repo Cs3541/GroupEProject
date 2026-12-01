@@ -7,22 +7,32 @@ class NotificationSettingsModel {
   int notificationRate;
   bool isFavoritesOnly;
 
-  bool isMotivation;
-  bool isSelfLove;
-  bool isConfidence;
-  bool isPeace;
-  bool isSuccess;
+  List<String> selectedCategories;
+
+  static const List<String> availableCategories = [
+    'Motivation',
+    'Self-love',
+    'Confidence',
+    'Peace',
+    'Success',
+  ];
+
+  static const List<int> availableRates = [
+    15,
+    30,
+    60,
+    180,
+    480,
+    1440,
+  ];
 
   NotificationSettingsModel({
     this.isNotificationsEnabled = true,
     this.notificationRate = 60,
     this.isFavoritesOnly = false,
-    this.isMotivation = true,
-    this.isSelfLove = true,
-    this.isConfidence = true,
-    this.isPeace = true,
-    this.isSuccess = true,
-  });
+    List<String>? selectedCategories,
+  }) : selectedCategories =
+            selectedCategories ?? List.from(availableCategories);
 
   Future<void> loadSettings(String uid) async {
     final doc = await _firestore
@@ -32,21 +42,40 @@ class NotificationSettingsModel {
         .doc('notifications')
         .get();
 
-    if (doc.exists) {
-      final data = doc.data()!;
+    if (!doc.exists) return;
 
-      isNotificationsEnabled =
-          data['isNotificationsEnabled'] ?? true;
+    final data = doc.data()!;
 
-      notificationRate = data['notificationRate'] ?? 60;
+    isNotificationsEnabled =
+        data['isNotificationsEnabled'] ?? true;
 
-      isFavoritesOnly = data['isFavoritesOnly'] ?? false;
+    notificationRate = data['notificationRate'] ?? 60;
 
-      isMotivation = data['isMotivation'] ?? true;
-      isSelfLove = data['isSelfLove'] ?? true;
-      isConfidence = data['isConfidence'] ?? true;
-      isPeace = data['isPeace'] ?? true;
-      isSuccess = data['isSuccess'] ?? true;
+    isFavoritesOnly = data['isFavoritesOnly'] ?? false;
+
+    // Load the new list format.
+    if (data['selectedCategories'] != null) {
+      selectedCategories =
+          List<String>.from(data['selectedCategories']);
+    } else {
+      // Backwards compatibility with your previous Firestore format.
+      selectedCategories = [];
+
+      if (data['isMotivation'] ?? true) {
+        selectedCategories.add('Motivation');
+      }
+      if (data['isSelfLove'] ?? true) {
+        selectedCategories.add('Self-love');
+      }
+      if (data['isConfidence'] ?? true) {
+        selectedCategories.add('Confidence');
+      }
+      if (data['isPeace'] ?? true) {
+        selectedCategories.add('Peace');
+      }
+      if (data['isSuccess'] ?? true) {
+        selectedCategories.add('Success');
+      }
     }
   }
 
@@ -60,11 +89,13 @@ class NotificationSettingsModel {
       'isNotificationsEnabled': isNotificationsEnabled,
       'notificationRate': notificationRate,
       'isFavoritesOnly': isFavoritesOnly,
-      'isMotivation': isMotivation,
-      'isSelfLove': isSelfLove,
-      'isConfidence': isConfidence,
-      'isPeace': isPeace,
-      'isSuccess': isSuccess,
+      'selectedCategories': selectedCategories,
     });
+  }
+
+  static Future<NotificationSettingsModel> loadForUser(String uid) async {
+    final settings = NotificationSettingsModel();
+    await settings.loadSettings(uid);
+    return settings;
   }
 }
