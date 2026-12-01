@@ -5,6 +5,7 @@ import 'package:stress_free/views/main_alarm_screen.dart';
 import 'package:stress_free/views/settings_screen.dart';
 import 'package:stress_free/widgets/homescreen_nav_card.dart';
 import 'package:stress_free/views/ambient_audio_screen.dart';
+import 'package:stress_free/views/plant_screen.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -58,10 +59,16 @@ class _HomePageState extends State<HomePage> {
                 backgroundColor: const Color.fromRGBO(203, 59, 255, 1),
               ),
               NavCard(
+                onPressed: () => onPressed(PlantScreen()),
+                title: 'Plant Care',
+                backgroundColor: const Color.fromARGB(255, 0, 203, 182),
+              ),
+              NavCard(
                 onPressed: () => onPressed(SettingsScreen()),
                 title: 'Settings',
                 backgroundColor: const Color.fromARGB(255, 104, 152, 175),
               ),
+            
             ]
           )
         )
