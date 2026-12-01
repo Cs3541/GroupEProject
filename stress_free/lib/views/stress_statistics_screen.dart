@@ -6,6 +6,9 @@ import '../models/journal_store.dart';
 
 //Shows the signed-in user's saved stress ratings from Firestore.
 //Journals without a saved rating are excluded from statistics.
+// Time periods are rolling windows ending on the user's current local date.
+enum _TimePeriod { week, month, year, all }
+
 class StressStatisticsScreen extends StatefulWidget {
   const StressStatisticsScreen({super.key, this.store});
 
@@ -22,6 +25,29 @@ class _StressStatisticsScreenState extends State<StressStatisticsScreen> {
   bool _loading = true;
   String? _error;
   List<MapEntry<String, int>> _dailyRatings = [];
+  _TimePeriod _selectedPeriod = _TimePeriod.all;
+
+  // Number of calendar days to include, ending today (inclusive).
+  // All Time has no date restriction.
+  int? get _periodDays {
+    switch (_selectedPeriod) {
+      case _TimePeriod.week:
+        return 7;
+      case _TimePeriod.month:
+        return 30;
+      case _TimePeriod.year:
+        return 365;
+      case _TimePeriod.all:
+        return null;
+    }
+  }
+
+  String _formatDate(DateTime date) {
+    final year = date.year.toString().padLeft(4, '0');
+    final month = date.month.toString().padLeft(2, '0');
+    final day = date.day.toString().padLeft(2, '0');
+    return '$year-$month-$day';
+  }
 
   @override
   void initState() {
@@ -61,7 +87,30 @@ class _StressStatisticsScreenState extends State<StressStatisticsScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final ratings = _dailyRatings;
+
+    // Date comparisons use UTC calendar dates to avoid daylight-saving
+    // time errors. The user's local calendar date is the window endpoint.
+    final now = DateTime.now();
+    final today = DateTime.utc(now.year, now.month, now.day);
+    final periodDays = _periodDays;
+    final startDate = periodDays == null
+        ? null
+        : today.subtract(Duration(days: periodDays - 1));
+
+    // Filter once, and use the SAME records for the graph and average.
+    final ratings = startDate == null
+        ? _dailyRatings
+        : _dailyRatings.where((entry) {
+            final parsed = DateTime.tryParse(entry.key);
+            if (parsed == null) return false;
+            final date = DateTime.utc(parsed.year, parsed.month, parsed.day);
+            return !date.isBefore(startDate) && !date.isAfter(today);
+          }).toList();
+
+    final rangeLabel = startDate == null
+        ? 'All saved journal dates'
+        : '${_formatDate(startDate)} to ${_formatDate(today)}';
+
     final average = ratings.isEmpty
         ? null
         : ratings.fold<int>(0, (total, entry) => total + entry.value) /
@@ -106,6 +155,52 @@ class _StressStatisticsScreenState extends State<StressStatisticsScreen> {
                       Text('Your stress overview',
                           style: theme.textTheme.headlineSmall),
                       const SizedBox(height: 16),
+
+                      // One dropdown controls both the chart and the average.
+                      InputDecorator(
+                        decoration: const InputDecoration(
+                          labelText: 'Time Period',
+                          border: OutlineInputBorder(),
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                        ),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<_TimePeriod>(
+                            value: _selectedPeriod,
+                            isExpanded: true,
+                            items: const [
+                              DropdownMenuItem(
+                                value: _TimePeriod.week,
+                                child: Text('Past Week (7 days)'),
+                              ),
+                              DropdownMenuItem(
+                                value: _TimePeriod.month,
+                                child: Text('Past Month (30 days)'),
+                              ),
+                              DropdownMenuItem(
+                                value: _TimePeriod.year,
+                                child: Text('Past Year (365 days)'),
+                              ),
+                              DropdownMenuItem(
+                                value: _TimePeriod.all,
+                                child: Text('All Time'),
+                              ),
+                            ],
+                            onChanged: (period) {
+                              if (period == null) return;
+                              setState(() => _selectedPeriod = period);
+                            },
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Showing: $rangeLabel',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 16),
                       Card(
                         child: Padding(
                           padding: const EdgeInsets.all(20),
@@ -127,7 +222,7 @@ class _StressStatisticsScreenState extends State<StressStatisticsScreen> {
                               const SizedBox(height: 4),
                               Text(
                                 ratings.isEmpty
-                                    ? 'No saved stress ratings yet.'
+                                    ? 'No stress ratings for this time period.'
                                     : 'Based on ${ratings.length} rated '
                                         '${ratings.length == 1 ? 'journal' : 'journals'}.',
                               ),
@@ -147,8 +242,8 @@ class _StressStatisticsScreenState extends State<StressStatisticsScreen> {
                                   height: 220,
                                   child: Center(
                                     child: Text(
-                                      'No ratings to graph yet.\n'
-                                      'Rate a journal and save it to see a point here.',
+                                      'No saved stress ratings in this period.\n'
+                                      'Choose another period or rate a journal.',
                                       textAlign: TextAlign.center,
                                     ),
                                   ),
@@ -177,7 +272,7 @@ class _StressStatisticsScreenState extends State<StressStatisticsScreen> {
                       const SizedBox(height: 12),
                       Text(
                         'Each point shows a saved rating for one journal date. '
-                        'Only journals with a rating are included.',
+                        'Only journals with a rating in the selected period are included.',
                         style: theme.textTheme.bodySmall,
                       ),
                     ],
