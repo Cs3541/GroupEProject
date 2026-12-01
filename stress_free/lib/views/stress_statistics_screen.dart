@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/journal_store.dart';
 
@@ -26,6 +28,107 @@ class _StressStatisticsScreenState extends State<StressStatisticsScreen> {
   String? _error;
   List<MapEntry<String, int>> _dailyRatings = [];
   _TimePeriod _selectedPeriod = _TimePeriod.all;
+
+  // Current suggestion. A stable ID allows additional techniques later.
+  static const String _techniqueId = 'slow_breathing';
+  static const String _techniqueTitle = 'Slow Breathing';
+  static const String _techniqueInstructions =
+      'Sit comfortably and relax your shoulders. '
+      'Breathe in gently for 4 seconds, then '
+      'breathe out slowly for 6 seconds. '
+      'Repeat for 1–2 minutes at a comfortable pace.';
+
+  // Favorites are saved on this device, separately for each signed-in user.
+  final SharedPreferencesAsync _favoritePreferences = SharedPreferencesAsync();
+  Set<String> _favoriteIds = <String>{};
+  bool _favoritesLoading = true;
+  bool _favoriteSaving = false;
+  bool _favoritesLoadFailed = false;
+
+  String get _favoritesStorageKey {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) {
+      throw StateError('Sign in before using stress relief favorites.');
+    }
+    return 'stress_free_stress_relief_favorites_$uid';
+  }
+
+  bool get _isFavorite => _favoriteIds.contains(_techniqueId);
+
+  Future<void> _loadFavorites() async {
+    setState(() {
+      _favoritesLoading = true;
+      _favoritesLoadFailed = false;
+    });
+    try {
+      final saved = await _favoritePreferences.getStringList(
+        _favoritesStorageKey,
+      );
+      if (!mounted) return;
+      setState(() {
+        _favoriteIds = (saved ?? <String>[]).toSet();
+        _favoritesLoading = false;
+        _favoritesLoadFailed = false;
+      });
+    } catch (error) {
+      debugPrint('Could not load stress relief favorites: $error');
+      if (!mounted) return;
+      setState(() {
+        _favoritesLoading = false;
+        _favoritesLoadFailed = true;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not load favorites: $error')),
+      );
+    }
+  }
+
+  Future<void> _toggleFavorite() async {
+    if (_favoritesLoading || _favoritesLoadFailed || _favoriteSaving) return;
+
+    final newFavorites = Set<String>.from(_favoriteIds);
+    if (newFavorites.contains(_techniqueId)) {
+      newFavorites.remove(_techniqueId);
+    } else {
+      newFavorites.add(_techniqueId);
+    }
+
+    setState(() => _favoriteSaving = true);
+    try {
+      await _favoritePreferences.setStringList(
+        _favoritesStorageKey,
+        newFavorites.toList()..sort(),
+      );
+      if (!mounted) return;
+      setState(() {
+        _favoriteIds = newFavorites;
+        _favoriteSaving = false;
+      });
+    } catch (error) {
+      debugPrint('Could not save stress relief favorite: $error');
+      if (!mounted) return;
+      setState(() => _favoriteSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not save favorite: $error')),
+      );
+    }
+  }
+
+  void _showSavedTechnique() {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text(_techniqueTitle),
+        content: const Text(_techniqueInstructions),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
 
   // Number of calendar days to include, ending today (inclusive).
   // All Time has no date restriction.
@@ -54,6 +157,7 @@ class _StressStatisticsScreenState extends State<StressStatisticsScreen> {
     super.initState();
     _store = widget.store ?? JournalStore();
     _loadRatings();
+    _loadFavorites();
   }
 
   Future<void> _loadRatings() async {
@@ -232,9 +336,7 @@ class _StressStatisticsScreenState extends State<StressStatisticsScreen> {
                       ),
                       const SizedBox(height: 16),
 
-                      // User Story 2: show one simple stress-relief technique.
-                      // This is a static suggestion; no additional Firestore
-                      // fields or packages are needed.
+                      // User Stories 2 and 4: suggestion and saved favorites.
                       Card(
                         child: Padding(
                           padding: const EdgeInsets.all(20),
@@ -243,7 +345,11 @@ class _StressStatisticsScreenState extends State<StressStatisticsScreen> {
                             children: [
                               Row(
                                 children: [
-                                  const Icon(Icons.eco,color: Colors.green,size: 28,),
+                                  const Icon(
+                                    Icons.eco,
+                                    color: Colors.green,
+                                    size: 28,
+                                  ),
                                   const SizedBox(width: 8),
                                   Expanded(
                                     child: Text(
@@ -251,24 +357,91 @@ class _StressStatisticsScreenState extends State<StressStatisticsScreen> {
                                       style: theme.textTheme.titleMedium,
                                     ),
                                   ),
+                                  IconButton(
+                                    tooltip: _isFavorite
+                                        ? 'Remove from favorites'
+                                        : 'Add to favorites',
+                                    onPressed: _favoritesLoading ||
+                                            _favoritesLoadFailed ||
+                                            _favoriteSaving
+                                        ? null
+                                        : _toggleFavorite,
+                                    icon: Icon(
+                                      _isFavorite
+                                          ? Icons.favorite
+                                          : Icons.favorite_border,
+                                      color: Colors.red,
+                                    ),
+                                  ),
                                 ],
                               ),
                               const SizedBox(height: 12),
                               Text(
-                                'Slow Breathing',
+                                _techniqueTitle,
                                 style: theme.textTheme.titleSmall,
                               ),
                               const SizedBox(height: 8),
-                              const Text(
-                                'Sit comfortably and relax your shoulders. '
-                                'Breathe in gently for 4 seconds, then '
-                                'breathe out slowly for 6 seconds. '
-                                'Repeat for 1–2 minutes at a comfortable pace.',
-                              ),
+                              const Text(_techniqueInstructions),
+                              if (_isFavorite) ...[
+                                const SizedBox(height: 12),
+                                const Chip(
+                                  avatar: Icon(Icons.favorite, color: Colors.red),
+                                  label: Text('Favorite'),
+                                ),
+                              ],
+                              if (_favoritesLoading || _favoriteSaving) ...[
+                                const SizedBox(height: 8),
+                                const LinearProgressIndicator(),
+                              ],
                             ],
                           ),
                         ),
                       ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Favorite Stress Relief Suggestions',
+                        style: theme.textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 8),
+                      if (_favoritesLoading)
+                        const Center(child: CircularProgressIndicator())
+                      else if (_favoritesLoadFailed)
+                        Row(
+                          children: [
+                            const Expanded(
+                              child: Text('Could not load favorites.'),
+                            ),
+                            TextButton(
+                              onPressed: _loadFavorites,
+                              child: const Text('Retry'),
+                            ),
+                          ],
+                        )
+                      else if (!_isFavorite)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 8),
+                          child: Text(
+                            'No favorites saved yet. Tap the heart next to a '
+                            'suggestion to add it here.',
+                          ),
+                        )
+                      else
+                        Card(
+                          child: ListTile(
+                            leading: const Icon(
+                              Icons.favorite,
+                              color: Colors.red,
+                            ),
+                            title: const Text(_techniqueTitle),
+                            subtitle: const Text('Tap to view the technique'),
+                            onTap: _showSavedTechnique,
+                            trailing: IconButton(
+                              tooltip: 'Remove from favorites',
+                              onPressed: _favoriteSaving ? null : _toggleFavorite,
+                              icon: const Icon(Icons.favorite, color: Colors.red),
+                            ),
+                          ),
+                        ),
                       const SizedBox(height: 20),
                       Text('Daily stress trend',
                           style: theme.textTheme.titleLarge),
