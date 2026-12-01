@@ -6,6 +6,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'dart:async';
 import '../views/homescreen.dart';
 import 'sleep_stats_screen.dart';
+import 'dart:math';
 
 class MainAlarmScreen extends StatefulWidget {
   const MainAlarmScreen({super.key, this.aPresenter, this.sPresenter});
@@ -26,6 +27,7 @@ class _MainAlarmScreenState extends State<MainAlarmScreen> {
   bool _loadingSessions = true;
   bool _wasRinging = false; // Was alarm ringing in previous alarm check
   bool _loadingAlarm = true;
+  final Random rng = Random();
 
   @override
   void initState() {
@@ -94,6 +96,61 @@ class _MainAlarmScreenState extends State<MainAlarmScreen> {
      setState(() {});
   }
 
+  Future<bool?> doMathDialog() async {
+    int a = 100 + rng.nextInt(900);
+    int b = 100 + rng.nextInt(900);
+    final TextEditingController controller = TextEditingController();
+    bool incorrect = false;
+    final end = await showDialog<bool>(
+      context: context, 
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setState) {
+            return AlertDialog(
+              title: const Text('Complete to Stop Alarm'),
+              content: 
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('${a} + ${b} = ?', style: TextStyle(fontSize: 20)),
+                  TextField(
+                    controller: controller,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      hintText: 'Enter Answer...'
+                    ),
+                  ),
+                  if (incorrect) 
+                    Text('Incorrect. Try again!', 
+                    style: TextStyle(color: Colors.red))
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    int? input = int.tryParse(controller.text);
+                    bool correct = false;
+                    if (input != null) {
+                      correct = _alarmPresenter.checkAnswer(a, b, input);
+                    }
+                    if (correct) {
+                      Navigator.pop(context, true);
+                    } else {
+                      setState(() {incorrect = true;});
+                    }
+                  },
+                  child: const Text('Enter'),
+                ),
+              ]
+            );
+          }
+        );
+      },
+    );
+    controller.dispose();
+    return end;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -158,8 +215,15 @@ class _MainAlarmScreenState extends State<MainAlarmScreen> {
               height: 90,
               child: 
                 ElevatedButton(
-                  onPressed: _alarmPresenter.isRinging || _alarmPresenter.snoozing ?() {
-                    _alarmPresenter.stopAlarm(); 
+                  onPressed: _alarmPresenter.isRinging || _alarmPresenter.snoozing ?() async {
+                    if (_alarmPresenter.mathStop == false) {
+                       _alarmPresenter.stopAlarm();
+                    } else {
+                      bool? end = await doMathDialog();
+                      if (end == true) {
+                        _alarmPresenter.stopAlarm();
+                      }
+                    }
                   }: null,
                   child: const Text('Stop Alarm', style: TextStyle(fontSize: 20))
                 ),

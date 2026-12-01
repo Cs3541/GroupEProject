@@ -27,6 +27,7 @@ class AlarmPresenter {
   TimeOfDay get alarmTime => _alarm.alarmTime;
   String get alarmSound => _alarm.alarmSound;
   bool get notificationsOn => _alarm.notificationsOn;
+  bool get mathStop => _alarm.mathStop;
   String get alarmName => _alarm.alarmName;
   String? get error => _error;
 
@@ -45,6 +46,7 @@ class AlarmPresenter {
               alarmTime: const TimeOfDay(hour: 8, minute: 0),
               alarmSound: 'audio/alarm_sounds/alarm.wav',
               notificationsOn: false,
+              mathStop: false,
               alarmName: 'My Alarm',
             );
 
@@ -56,6 +58,7 @@ class AlarmPresenter {
         savedAlarm.alarmTime,
         savedAlarm.alarmSound,
         savedAlarm.notificationsOn,
+        savedAlarm.mathStop,
         savedAlarm.alarmName,
       );
     }
@@ -66,6 +69,7 @@ class AlarmPresenter {
     TimeOfDay alarmTime,
     String alarmSound,
     bool notificationsOn,
+    bool mathStop,
     String alarmName,
   ) async {
     final name = alarmName.trim();
@@ -78,9 +82,10 @@ class AlarmPresenter {
     final oldAlarmTime = _alarm.alarmTime;
     final oldAlarmSound = _alarm.alarmSound;
     final oldNotificationsOn = _alarm.notificationsOn;
+    final oldMathStop = _alarm.mathStop;
     final oldAlarmName = _alarm.alarmName;
 
-    _alarm.updateAlarm(alarmOn, alarmTime, alarmSound, notificationsOn, name);
+    _alarm.updateAlarm(alarmOn, alarmTime, alarmSound, notificationsOn, mathStop, name);
     try {
       await _alarm.saveAlarm();
       _error = null;
@@ -91,6 +96,7 @@ class AlarmPresenter {
       oldAlarmTime,
       oldAlarmSound,
       oldNotificationsOn,
+      oldMathStop,
       oldAlarmName,
       );
       return false;
@@ -136,6 +142,15 @@ class AlarmPresenter {
       _snoozeTime = DateTime.now();
       _snoozeTime = _snoozeTime.add(Duration(minutes: 5));
       _snoozing = true;
+    }
+  }
+
+  bool checkAnswer(int a, int b, int input) {
+    int x = a + b;
+    if (input == x) {
+      return true;
+    } else {
+      return false;
     }
   }
 }
