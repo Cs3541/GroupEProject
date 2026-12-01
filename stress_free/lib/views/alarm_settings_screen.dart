@@ -63,6 +63,34 @@ class _AlarmSettingsScreenState extends State<AlarmSettingsScreen> {
     }
   }
 
+  Future<void> clearSessions() async {
+  final confirm = await showDialog<bool>(
+    context: context,
+    builder: (context) {
+      return AlertDialog(
+        title: const Text('Clear Sleep Sessions?'),
+        content: const Text(
+          'Are you sure you want to delete all saved sleep sessions? '
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Clear Sessions'),
+          ),
+        ],
+      );
+    },
+  );
+
+  if (confirm == true) {
+    await widget._sleepPresenter.clearSleepSessions();
+  }
+}
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -146,6 +174,14 @@ class _AlarmSettingsScreenState extends State<AlarmSettingsScreen> {
                 ),
               ),
             ],
+          ),
+          ElevatedButton(
+             style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white
+            ),
+            onPressed: clearSessions,
+            child: const Text('Clear Sleep Sessions')
           ),
           ElevatedButton(
             onPressed:_isSaving ? null: _save, 

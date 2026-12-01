@@ -34,6 +34,15 @@ class SleepSession {
 
     _documentId = doc.id;
   }
+
+  Future<void> deleteSession() async {
+    if(_documentId == null) {return;}
+    await FirebaseFirestore.instance
+    .collection('sleepSessions')
+    .doc(_documentId)
+    .delete();
+  }
+
   static Future<List<SleepSession>> fetchSessions() async {
     final userId = _auth.currentUser?.uid;
     if (userId == null) return [];

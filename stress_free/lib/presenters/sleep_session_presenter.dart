@@ -74,6 +74,15 @@ class SleepSessionPresenter {
     } 
   }
 
+  Future<void> clearSleepSessions() async {
+    final sessions = await SleepSession.fetchSessions();
+    for (SleepSession ss in sessions) {
+      await ss.deleteSession();
+    }
+    _sleepSessions.clear();
+    _activeSession = null;
+  }
+
   List<SleepSession> getFilteredSessions(DateTime? startDate) {
     List<SleepSession> filteredSessions = [];
     if (startDate != null) {
@@ -166,4 +175,6 @@ class SleepSessionPresenter {
     sortedSessions.sort((a, b) => a.sleepTime.compareTo(b.sleepTime));
     return sortedSessions;
   }
+
+  
 }
