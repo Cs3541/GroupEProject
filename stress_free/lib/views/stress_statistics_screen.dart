@@ -230,6 +230,45 @@ class _StressStatisticsScreenState extends State<StressStatisticsScreen> {
                           ),
                         ),
                       ),
+                      const SizedBox(height: 16),
+
+                      // User Story 2: show one simple stress-relief technique.
+                      // This is a static suggestion; no additional Firestore
+                      // fields or packages are needed.
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(20),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(Icons.eco,color: Colors.green,size: 28,),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      'Stress Relief Suggestion',
+                                      style: theme.textTheme.titleMedium,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                'Slow Breathing',
+                                style: theme.textTheme.titleSmall,
+                              ),
+                              const SizedBox(height: 8),
+                              const Text(
+                                'Sit comfortably and relax your shoulders. '
+                                'Breathe in gently for 4 seconds, then '
+                                'breathe out slowly for 6 seconds. '
+                                'Repeat for 1–2 minutes at a comfortable pace.',
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                       const SizedBox(height: 20),
                       Text('Daily stress trend',
                           style: theme.textTheme.titleLarge),
