@@ -42,6 +42,13 @@ class JournalStore {
     return entries;
   }
 
+  /// Returns whether a non-empty journal entry exists for the given date.
+  Future<bool> hasEntryForDate(String date) async {
+    final document = await _journals.doc(date).get();
+    final content = document.data()?['content'];
+    return content is String && content.trim().isNotEmpty;
+  }
+
   //Reads ratings for all dates that have valid rating.
   // Journals without a rating are not assigned a default value.
   Future<Map<String, int>> loadAllStressRatings() async {

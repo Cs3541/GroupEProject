@@ -278,12 +278,12 @@ class _JournalScreenState extends State<JournalScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     final dates = _search.visibleDates;
     final favoriteDates = _favorites.datesFor(_entries);
 
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: const Color.fromARGB(255, 0, 203, 182),
         title: const Text('Reflective Journaling'),
         centerTitle: true,
         leadingWidth: 100,
@@ -291,15 +291,15 @@ class _JournalScreenState extends State<JournalScreen> {
           onPressed: () {
             Navigator.pushReplacement(
               context,
-              MaterialPageRoute(builder: (context) => HomePage()),
+              MaterialPageRoute(builder: (context) => const HomePage()),
             );
           },
           icon: const Icon(Icons.arrow_back, size: 18),
-          label: const Text('Home', style: TextStyle(color: Colors.black)),
+          label: Text('Home', style: TextStyle(color: colorScheme.onPrimary)),
           style: TextButton.styleFrom(
             padding: const EdgeInsets.only(left: 8.0),
             alignment: Alignment.centerLeft,
-            iconColor: Colors.black,
+            iconColor: colorScheme.onPrimary,
           ),
         ),
         actions: [
@@ -322,6 +322,10 @@ class _JournalScreenState extends State<JournalScreen> {
                         ),
                         const SizedBox(height: 8),
                         ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: colorScheme.secondary,
+                            foregroundColor: colorScheme.onSecondary,
+                          ),
                           onPressed: _refreshEntries,
                           child: const Text('Retry'),
                         ),
@@ -370,6 +374,10 @@ class _JournalScreenState extends State<JournalScreen> {
                 ),
                 const SizedBox(height: 8),
                 ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: colorScheme.secondary,
+                    foregroundColor: colorScheme.onSecondary,
+                  ),
                   onPressed: _searchBusy ? null : _viewByDate,
                   child: const Text('View'),
                 ),
@@ -490,6 +498,8 @@ class _JournalScreenState extends State<JournalScreen> {
         children: [
           FloatingActionButton.extended(
             heroTag: 'journal_new_entry',
+            backgroundColor: colorScheme.secondary,
+            foregroundColor: colorScheme.onSecondary,
             onPressed: _loading || _loadFailed ? null : _createNew,
             icon: const Icon(Icons.add),
             label: const Text('New Entry'),
@@ -498,6 +508,8 @@ class _JournalScreenState extends State<JournalScreen> {
           FloatingActionButton.small(
             heroTag: 'journal_statistics',
             tooltip: 'View stress statistics',
+            backgroundColor: colorScheme.tertiary,
+            foregroundColor: colorScheme.onTertiary,
             onPressed: () {
               Navigator.of(context).push<void>(
                 MaterialPageRoute(
