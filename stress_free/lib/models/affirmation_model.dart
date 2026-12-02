@@ -26,12 +26,12 @@ class Affirmation {
   }
 
   factory Affirmation.fromFirestore(Map<String, dynamic> data) {
-    return Affirmation(
-      text: data['text'] as String,
-      isFavorite: data['isFavorite'] as bool? ?? true,
-      category: data['category'] as String,
-    );
-  }
+  return Affirmation(
+    text: data['text'] as String,
+    isFavorite: data['isFavorite'] as bool? ?? false,
+    category: data['category'] as String,
+  );
+}
 
   Map<String, dynamic> toFirestore() {
     return {
@@ -73,5 +73,10 @@ class Affirmation {
     } else {
       await favoriteRef.delete();
     }
+  }
+
+  static Future<List<Affirmation>> loadNotificationAffirmations(String userId,) async {
+    final affirmations = await loadAffirmations(userId);
+    return affirmations;
   }
 }

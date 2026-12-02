@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import '../models/alarm_model.dart';
+import 'notification_service.dart';
 
 class AlarmPresenter {
   final Alarm _alarm;
+  final NotificationService _notificationService = NotificationService();
   String? _error;
 
   bool _alarmStopped = false;
@@ -27,6 +29,7 @@ class AlarmPresenter {
   TimeOfDay get alarmTime => _alarm.alarmTime;
   String get alarmSound => _alarm.alarmSound;
   bool get notificationsOn => _alarm.notificationsOn;
+  bool get mathStop => _alarm.mathStop;
   String get alarmName => _alarm.alarmName;
   String? get error => _error;
 
@@ -45,6 +48,7 @@ class AlarmPresenter {
               alarmTime: const TimeOfDay(hour: 8, minute: 0),
               alarmSound: 'audio/alarm_sounds/alarm.wav',
               notificationsOn: false,
+              mathStop: false,
               alarmName: 'My Alarm',
             );
 
@@ -56,9 +60,11 @@ class AlarmPresenter {
         savedAlarm.alarmTime,
         savedAlarm.alarmSound,
         savedAlarm.notificationsOn,
+        savedAlarm.mathStop,
         savedAlarm.alarmName,
       );
     }
+    await _syncBedtimeNotification();
   }
 
   Future<bool> updateAlarm(
@@ -66,6 +72,7 @@ class AlarmPresenter {
     TimeOfDay alarmTime,
     String alarmSound,
     bool notificationsOn,
+    bool mathStop,
     String alarmName,
   ) async {
     final name = alarmName.trim();
@@ -78,23 +85,30 @@ class AlarmPresenter {
     final oldAlarmTime = _alarm.alarmTime;
     final oldAlarmSound = _alarm.alarmSound;
     final oldNotificationsOn = _alarm.notificationsOn;
+    final oldMathStop = _alarm.mathStop;
     final oldAlarmName = _alarm.alarmName;
 
-    _alarm.updateAlarm(alarmOn, alarmTime, alarmSound, notificationsOn, name);
+    _alarm.updateAlarm(alarmOn, alarmTime, alarmSound, notificationsOn, mathStop, name);
     try {
       await _alarm.saveAlarm();
-      _error = null;
-      return true;
     } catch (e) {
       _alarm.updateAlarm(
       oldAlarmOn,
       oldAlarmTime,
       oldAlarmSound,
       oldNotificationsOn,
+      oldMathStop,
       oldAlarmName,
       );
       return false;
     }
+    _error = null;
+    try {
+      await _syncBedtimeNotification();
+    } catch (e) {
+      debugPrint('Failed to update: $e');
+    }
+    return true;
   }
 
   void checkAlarmTime() {
@@ -136,6 +150,24 @@ class AlarmPresenter {
       _snoozeTime = DateTime.now();
       _snoozeTime = _snoozeTime.add(Duration(minutes: 5));
       _snoozing = true;
+    }
+  }
+
+  bool checkAnswer(int a, int b, int input) {
+    int x = a + b;
+    if (input == x) {
+      return true;
+    } else {
+      return false;
+    }
+  }
+
+  Future<void> _syncBedtimeNotification() async {
+    if (_alarm.alarmOn && _alarm.notificationsOn) {
+      await _notificationService.scheduleBedTimeNotification(
+        _alarm.alarmTime);
+    } else {
+      await _notificationService.cancelBedtimeNotification();
     }
   }
 }

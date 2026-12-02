@@ -487,6 +487,10 @@ class _JournalScreenState extends State<JournalScreen> {
                         ),
                         const SizedBox(height: 8),
                         ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: colorScheme.secondary,
+                            foregroundColor: colorScheme.onSecondary,
+                          ),
                           onPressed: _refreshEntries,
                           child: const Text('Retry'),
                         ),
@@ -630,6 +634,8 @@ class _JournalScreenState extends State<JournalScreen> {
           FloatingActionButton.small(
             heroTag: 'journal_statistics',
             tooltip: 'View stress statistics',
+            backgroundColor: colorScheme.tertiary,
+            foregroundColor: colorScheme.onTertiary,
             onPressed: () {
               Navigator.of(context).push<void>(
                 MaterialPageRoute(

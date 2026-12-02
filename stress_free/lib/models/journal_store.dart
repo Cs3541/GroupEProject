@@ -3,12 +3,12 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 //Stores journals and optional 0–10 stress ratings in Cloud Firestore.
 //Firebase must be initialized and a user must be signed in before calling
-// these methods. 
+// these methods.
 
 class JournalStore {
   JournalStore({FirebaseFirestore? firestore, FirebaseAuth? auth})
-      : _firestore = firestore ?? FirebaseFirestore.instance,
-        _auth = auth ?? FirebaseAuth.instance;
+    : _firestore = firestore ?? FirebaseFirestore.instance,
+      _auth = auth ?? FirebaseAuth.instance;
 
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
@@ -40,6 +40,13 @@ class JournalStore {
     }
 
     return entries;
+  }
+
+  /// Returns whether a non-empty journal entry exists for the given date.
+  Future<bool> hasEntryForDate(String date) async {
+    final document = await _journals.doc(date).get();
+    final content = document.data()?['content'];
+    return content is String && content.trim().isNotEmpty;
   }
 
   //Reads ratings for all dates that have valid rating.
@@ -86,7 +93,6 @@ class JournalStore {
       data['stressRating'] = stressRating;
     }
 
-  
     await _journals.doc(date).set(data, SetOptions(merge: true));
   }
 
