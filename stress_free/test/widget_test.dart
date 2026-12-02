@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stress_free/main.dart';
 import 'package:stress_free/models/alarm_model.dart';
+import 'package:stress_free/models/affirmation_notification_service.dart';
 import 'package:stress_free/models/auth_service.dart';
 import 'package:stress_free/models/journal_preferences_store.dart';
 import 'package:stress_free/presenters/alarm_presenter.dart';
@@ -11,6 +13,7 @@ import 'package:stress_free/views/main_alarm_screen.dart';
 
 import 'support/memory_preferences.dart';
 import 'support/fake_auth_service.dart';
+import 'support/firebase_test_backend.dart';
 import 'support/test_journal_store.dart';
 
 Future<void> chooseAlarmTime(WidgetTester tester) async {
@@ -45,6 +48,10 @@ Future<void> openJournals(
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final backend = FirebaseTestBackend();
+  setUpAll(backend.initialize);
+  setUp(backend.reset);
   testWidgets('restored session opens home with existing navigation', (
     tester,
   ) async {
@@ -163,55 +170,114 @@ void main() {
     },
   );
 
-  testWidgets('date lookup confirms creation and editor validates dates', (
-    tester,
-  ) async {
-    final memory = MemoryPreferences();
-    final store = TestJournalStore();
-    await openJournals(tester, memory, store);
-    await tester.tap(find.byTooltip('Select date'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Done'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('View'));
-    await tester.pumpAndSettle();
-    expect(find.text('No journal found'), findsOneWidget);
-    await tester.tap(find.text('Yes, create'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Date (YYYY-MM-DD)'),
-      '2026-02-30',
-    );
-    final original = await store.reloaded.loadAll();
-    await tester.tap(find.byTooltip('Save and go back'));
-    await tester.pumpAndSettle();
-    expect(find.text('Enter a valid date as YYYY-MM-DD.'), findsOneWidget);
-    expect(await store.reloaded.loadAll(), original);
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Date (YYYY-MM-DD)'),
-      original.keys.single,
-    );
-    await tester.enterText(find.byType(TextField).last, 'A new reflection');
-    await tester.tap(find.byTooltip('Save and go back'));
-    await tester.pumpAndSettle();
-    expect(await store.reloaded.loadAll(), {
-      original.keys.single: 'A new reflection',
-    });
-    expect(find.text('A new reflection'), findsOneWidget);
-  });
+  testWidgets(
+    'date lookup confirms creation and editor keeps the chosen date',
+    (tester) async {
+      final memory = MemoryPreferences();
+      final store = TestJournalStore();
+      await openJournals(tester, memory, store);
+      await tester.tap(find.byTooltip('Select date'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('View'));
+      await tester.pumpAndSettle();
+      expect(find.text('No journal found'), findsOneWidget);
+      await tester.tap(find.text('Yes, create'));
+      await tester.pumpAndSettle();
+      final original = await store.reloaded.loadAll();
+      expect(
+        tester
+            .widget<TextField>(
+              find.widgetWithText(TextField, 'Date (YYYY-MM-DD)'),
+            )
+            .readOnly,
+        isTrue,
+      );
+      await tester.enterText(find.byType(TextField).last, 'A new reflection');
+      await tester.tap(find.byTooltip('Save and go back'));
+      await tester.pumpAndSettle();
+      expect(await store.reloaded.loadAll(), {
+        original.keys.single: 'A new reflection',
+      });
+      expect(find.text('A new reflection'), findsOneWidget);
+    },
+  );
 
   testWidgets(
-    'affirmations show categories, settings and favorites without navigation',
+    'affirmations filter current categories, persist favorites and open notification settings',
     (tester) async {
-      await tester.pumpWidget(const MaterialApp(home: MainAffirmationScreen()));
-      for (final label in ['Life', 'Gym', 'Work']) {
-        expect(find.widgetWithText(ElevatedButton, label), findsOneWidget);
-        await tester.tap(find.text(label));
+      await backend.data.doc('users/team-test-user/settings/notifications').set(
+        {
+          'isNotificationsEnabled': false,
+          'notificationRate': 60,
+          'isFavoritesOnly': false,
+          'selectedCategories': [
+            'Self-love',
+            'Motivation',
+            'Confidence',
+            'Peace',
+            'Success',
+          ],
+        },
+      );
+      await tester.runAsync(() async {
+        await rootBundle.loadString('assets/affirmation.json');
+        await AffirmationNotificationService.instance.initialize();
+        await tester.pumpWidget(
+          const MaterialApp(home: MainAffirmationScreen()),
+        );
+        await tester.pumpAndSettle();
+      });
+      const reflection = 'I am worthy of love, respect, and happiness.';
+      expect(find.text(reflection), findsOneWidget);
+      for (final label in [
+        'Motivation',
+        'Self-love',
+        'Confidence',
+        'Peace',
+        'Success',
+      ]) {
+        await tester.tap(find.byType(DropdownButton<String>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(label).last);
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<DropdownButton<String>>(
+                find.byType(DropdownButton<String>),
+              )
+              .value,
+          label,
+        );
+        expect(find.byType(SelectableText), findsWidgets);
       }
-      await tester.tap(find.byTooltip('Favorite affirmations'));
-      await tester.tap(find.byTooltip('Affirmation settings'));
+      await tester.tap(find.byType(DropdownButton<String>));
       await tester.pumpAndSettle();
-      expect(find.text('Affirmations'), findsOneWidget);
+      await tester.tap(find.text('Self-love').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Add to favorites').first);
+      await tester.pumpAndSettle();
+      final favorites = await backend.data
+          .collection('users/team-test-user/favorites')
+          .get();
+      expect(favorites.docs.single.data()['text'], reflection);
+      expect(favorites.docs.single.data()['isFavorite'], isTrue);
+      await tester.tap(find.byType(DropdownButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Favorites').last);
+      await tester.pumpAndSettle();
+      expect(find.text(reflection), findsOneWidget);
+      expect(find.byType(SelectableText), findsOneWidget);
+      expect(
+        backend.notificationCalls.where(
+          (call) => call.method == 'zonedSchedule',
+        ),
+        isEmpty,
+      );
+      await tester.tap(find.byTooltip('Notification Settings'));
+      await tester.pumpAndSettle();
+      expect(find.text('Notification Settings'), findsWidgets);
       expect(tester.takeException(), isNull);
     },
   );
@@ -223,25 +289,34 @@ void main() {
         alarm: Alarm(
           alarmOn: false,
           alarmTime: const TimeOfDay(hour: 8, minute: 0),
-          alarmSound: 'alarm.wav',
+          alarmSound: 'audio/alarm_sounds/alarm.wav',
           notificationsOn: false,
+          mathStop: false,
           alarmName: 'Original alarm',
         ),
       );
       await tester.pumpWidget(
-        MaterialApp(home: MainAlarmScreen(aPresenter: presenter)),
+        MaterialApp(
+          home: MainAlarmScreen(
+            aPresenter: presenter,
+            sPresenter: EmptySleepSessionPresenter(),
+          ),
+        ),
       );
+      await tester.pumpAndSettle();
       expect(find.text('Original alarm'), findsOneWidget);
       expect(find.text('Alarm Off'), findsOneWidget);
       await tester.tap(find.byTooltip('Alarm settings'));
       await tester.pumpAndSettle();
-      expect(find.byType(Switch), findsNWidgets(2));
+      expect(find.byType(Switch), findsNWidgets(3));
       expect(
         tester.widget<TextFormField>(find.byType(TextFormField)).initialValue,
         'Original alarm',
       );
       await tester.enterText(find.byType(TextFormField), 'Unsaved name');
       await tester.tap(find.byType(Switch).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(Switch).at(1));
       await tester.pumpAndSettle();
       await tester.tap(find.byType(Switch).last);
       await tester.pumpAndSettle();
@@ -254,11 +329,15 @@ void main() {
       expect(presenter.alarmOn, false);
       expect(presenter.alarmTime, const TimeOfDay(hour: 8, minute: 0));
       expect(presenter.notificationsOn, false);
+      expect(presenter.mathStop, false);
       await tester.tap(find.byTooltip('Alarm settings'));
       await tester.pumpAndSettle();
       expect(tester.widget<Switch>(find.byType(Switch).first).value, false);
+      expect(tester.widget<Switch>(find.byType(Switch).at(1)).value, false);
       expect(tester.widget<Switch>(find.byType(Switch).last).value, false);
       await tester.tap(find.byType(Switch).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(Switch).at(1));
       await tester.pumpAndSettle();
       await tester.tap(find.byType(Switch).last);
       await tester.pumpAndSettle();
@@ -273,6 +352,7 @@ void main() {
       expect(presenter.alarmTime, const TimeOfDay(hour: 8, minute: 0));
       expect(presenter.notificationsOn, false);
       expect(tester.widget<Switch>(find.byType(Switch).first).value, true);
+      expect(tester.widget<Switch>(find.byType(Switch).at(1)).value, true);
       expect(tester.widget<Switch>(find.byType(Switch).last).value, true);
       expect(find.widgetWithText(ElevatedButton, '9:30 AM'), findsOneWidget);
       await tester.enterText(find.byType(TextFormField), '  Morning class  ');
@@ -286,7 +366,17 @@ void main() {
       expect(presenter.alarmOn, true);
       expect(presenter.alarmTime, const TimeOfDay(hour: 9, minute: 30));
       expect(presenter.notificationsOn, true);
+      expect(presenter.mathStop, true);
       expect(presenter.error, isNull);
+      final saved = (await backend.data.doc('alarms/team-test-user').get())
+          .data()!;
+      expect(saved['alarmName'], 'Morning class');
+      expect(saved['alarmOn'], isTrue);
+      expect(saved['alarmTimeHour'], 9);
+      expect(saved['alarmTimeMinute'], 30);
+      expect(saved['alarmSound'], 'audio/alarm_sounds/alarm.wav');
+      expect(saved['notificationsOn'], isTrue);
+      expect(saved['mathStop'], isTrue);
       await tester.tap(find.byTooltip('Alarm settings'));
       await tester.pumpAndSettle();
       expect(
@@ -294,7 +384,7 @@ void main() {
         'Morning class',
       );
       expect(tester.widget<Switch>(find.byType(Switch).first).value, true);
-      expect(tester.widget<Switch>(find.byType(Switch).last).value, true);
+      expect(tester.widget<Switch>(find.byType(Switch).at(1)).value, true);
       expect(find.widgetWithText(ElevatedButton, '9:30 AM'), findsOneWidget);
     },
   );
@@ -304,8 +394,14 @@ void main() {
     (tester) async {
       final presenter = AlarmPresenter();
       await tester.pumpWidget(
-        MaterialApp(home: MainAlarmScreen(aPresenter: presenter)),
+        MaterialApp(
+          home: MainAlarmScreen(
+            aPresenter: presenter,
+            sPresenter: EmptySleepSessionPresenter(),
+          ),
+        ),
       );
+      await tester.pumpAndSettle();
       expect(find.text('My Alarm'), findsOneWidget);
       expect(find.text('Alarm Off'), findsOneWidget);
       await tester.tap(find.byTooltip('Alarm settings'));
@@ -324,6 +420,19 @@ void main() {
       expect(presenter.notificationsOn, false);
       expect(presenter.alarmTime, const TimeOfDay(hour: 8, minute: 0));
       expect(presenter.alarmName, 'Evening reminder');
+      expect(presenter.mathStop, false);
+      expect(
+        tester
+            .widget<ElevatedButton>(
+              find.widgetWithText(ElevatedButton, 'Stop Alarm'),
+            )
+            .onPressed,
+        isNull,
+      );
+      final saved = (await backend.data.doc('alarms/team-test-user').get())
+          .data()!;
+      expect(saved['alarmOn'], isFalse);
+      expect(saved['alarmName'], 'Evening reminder');
     },
   );
 }

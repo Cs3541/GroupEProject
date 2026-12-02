@@ -47,8 +47,10 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
   final JournalPromptsPresenter _prompts = JournalPromptsPresenter();
   final FocusNode _entryFocus = FocusNode();
   bool _saving = false;
-  int _stressRating = 5;
+  int? _stressRating;
+  bool _ratingChanged = false;
   bool _loadingRating = true;
+  bool _ratingLoadFailed = false;
 
   @override
   void initState() {
@@ -128,13 +130,17 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
   }
 
   Future<void> _loadStressRating() async {
+    setState(() {
+      _loadingRating = true;
+      _ratingLoadFailed = false;
+    });
     try {
       final rating = await widget.store.loadStressRating(widget.initialDate);
 
       if (!mounted) return;
 
       setState(() {
-        _stressRating = rating ?? 5;
+        _stressRating = rating;
         _loadingRating = false;
       });
     } catch (error) {
@@ -142,18 +148,17 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
 
       setState(() {
         _loadingRating = false;
+        _ratingLoadFailed = true;
       });
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not load stress rating: $error')),
-      );
     }
   }
 
   Future<void> _saveAndGoBack() async {
     if (_saving || _loadingRating || _favorite.loading) return;
 
-    final date = validatedDate(_dateController.text);
+    // A date is the document identity, shared by text, favorites and statistics.
+    // Choose dates on the journal list; editing must never move or copy data.
+    final date = validatedDate(widget.initialDate);
     if (date == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Enter a valid date as YYYY-MM-DD.')),
@@ -166,7 +171,7 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
       await widget.store.saveEntry(
         date,
         _entryController.text,
-        stressRating: _stressRating,
+        stressRating: _ratingChanged ? _stressRating : null,
         isFavorite: _favorite.valueForSave,
       );
       if (mounted) Navigator.of(context).pop();
@@ -243,11 +248,14 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
                 ),
               TextField(
                 controller: _dateController,
+                readOnly: true,
                 style: TextStyle(fontFamily: widget.font.family),
                 keyboardType: TextInputType.datetime,
                 decoration: const InputDecoration(
                   border: OutlineInputBorder(),
                   labelText: 'Date (YYYY-MM-DD)',
+                  helperText: 'To write for another date, select it in the journal list.',
+                  helperMaxLines: 2,
                 ),
               ),
               const SizedBox(height: 16),
@@ -270,29 +278,51 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
 
               const SizedBox(height: 16),
 
-              Text(
+              const Text(
                 'How stressed do you feel today?',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
 
               const SizedBox(height: 8),
 
+              if (_loadingRating) const LinearProgressIndicator(),
+              if (_ratingLoadFailed)
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Could not load stress rating. Saving text will keep your stored rating.',
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _saving ? null : _loadStressRating,
+                      child: const Text('Retry stress rating'),
+                    ),
+                  ],
+                ),
               Text(
-                'Stress Level: $_stressRating / 10',
+                _ratingLoadFailed
+                    ? 'Stress Level: unavailable'
+                    : _stressRating == null
+                    ? 'Stress Level: not selected'
+                    : 'Stress Level: $_stressRating / 10',
                 style: const TextStyle(fontSize: 16),
               ),
 
               Slider(
-                value: _stressRating.toDouble(),
+                value: (_stressRating ?? 5).toDouble(),
                 min: 0,
                 max: 10,
                 divisions: 10,
-                label: _stressRating.toString(),
-                onChanged: (value) {
-                  setState(() {
-                    _stressRating = value.round();
-                  });
-                },
+                label: _stressRating?.toString() ?? 'Select a rating',
+                onChanged: _saving || _loadingRating || _ratingLoadFailed
+                    ? null
+                    : (value) {
+                        setState(() {
+                          _stressRating = value.round();
+                          _ratingChanged = true;
+                        });
+                      },
               ),
 
               const Row(

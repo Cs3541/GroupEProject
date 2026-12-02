@@ -104,7 +104,8 @@ void main() {
         tester.widget<TextField>(fields.last).controller!.text,
         'A CALM walk after work.',
       );
-      expect(find.text('Stress Level: 5 / 10'), findsOneWidget);
+      expect(find.text('Stress Level: not selected'), findsOneWidget);
+      expect(await store.reloaded.loadStressRating('2026-11-01'), isNull);
       tester.widget<Slider>(find.byType(Slider)).onChanged!(8);
       await tester.pump();
       expect(find.text('Stress Level: 8 / 10'), findsOneWidget);

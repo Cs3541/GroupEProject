@@ -78,7 +78,7 @@ void main() {
       await tester.pumpAndSettle();
       final today = DateTime.now().toIso8601String().substring(0, 10);
       expect((await store.reloaded.loadAll())[today], '${text}My response.');
-      expect(await store.reloaded.loadStressRating(today), 5);
+      expect(await store.reloaded.loadStressRating(today), isNull);
     },
   );
 

@@ -10,6 +10,7 @@ import 'package:stress_free/views/login_view.dart';
 import 'package:stress_free/views/settings_screen.dart';
 
 import 'support/fake_auth_service.dart';
+import 'support/firebase_test_backend.dart';
 
 Future<void> openSettings(WidgetTester tester, FakeAuthService auth) async {
   await tester.pumpWidget(StressFreeApp(authService: auth));
@@ -20,6 +21,10 @@ Future<void> openSettings(WidgetTester tester, FakeAuthService auth) async {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final backend = FirebaseTestBackend();
+  setUpAll(backend.initialize);
+  setUp(backend.reset);
   late FakeAuthService auth;
   late AuthPresenter presenter;
 
@@ -108,13 +113,13 @@ void main() {
       'Journal Settings',
       'Notification Settings',
       'Alarm Settings',
-      '... Settings',
+      'Theme Settings',
     ]) {
       expect(find.widgetWithText(ElevatedButton, label), findsOneWidget);
     }
     expect(
       tester.getTopLeft(find.text('Log out')).dy,
-      greaterThan(tester.getBottomLeft(find.text('... Settings')).dy),
+      greaterThan(tester.getBottomLeft(find.text('Theme Settings')).dy),
     );
     await tester.tap(find.text('Log out'));
     await tester.pump();

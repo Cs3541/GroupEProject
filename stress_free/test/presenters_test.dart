@@ -8,9 +8,14 @@ import 'package:stress_free/presenters/alarm_presenter.dart';
 import 'package:stress_free/presenters/journal_settings_presenter.dart';
 
 import 'support/memory_preferences.dart';
+import 'support/firebase_test_backend.dart';
 import 'support/test_journal_store.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final backend = FirebaseTestBackend();
+  setUpAll(backend.initialize);
+  setUp(backend.reset);
   late MemoryPreferences memory;
   late TestJournalStore journals;
   late JournalPreferencesStore preferences;
@@ -142,37 +147,61 @@ void main() {
 
   test(
     'invalid names preserve every setting; valid Save trims and updates',
-    () {
+    () async {
       final model = Alarm(
         alarmOn: false,
         alarmTime: const TimeOfDay(hour: 8, minute: 0),
-        alarmSound:  'alarm.wav',
+        alarmSound: 'audio/alarm_sounds/alarm.wav',
         notificationsOn: false,
+        mathStop: false,
         alarmName: 'Original',
       );
       final alarm = AlarmPresenter(alarm: model);
       const newTime = TimeOfDay(hour: 9, minute: 30);
       for (final invalidName in ['', '   ', '\t\n']) {
-        expect(alarm.updateAlarm(true, newTime, 'alarm.wav', true, invalidName), false);
+        expect(
+          await alarm.updateAlarm(
+            true,
+            newTime,
+            'audio/alarm_sounds/alarm.wav',
+            true,
+            true,
+            invalidName,
+          ),
+          false,
+        );
         expect(model.alarmOn, false);
         expect(model.alarmTime, const TimeOfDay(hour: 8, minute: 0));
         expect(model.notificationsOn, false);
         expect(model.alarmName, 'Original');
+        expect(model.mathStop, false);
         expect(alarm.error, 'Enter an alarm name.');
       }
-      expect(alarm.updateAlarm(true, newTime, 'alarm.wav', true, '  Morning class  '), true);
+      expect(
+        await alarm.updateAlarm(
+          true,
+          newTime,
+          'audio/alarm_sounds/alarm.wav',
+          true,
+          true,
+          '  Morning class  ',
+        ),
+        true,
+      );
       expect(model.alarmOn, true);
       expect(model.alarmTime, newTime);
       expect(model.notificationsOn, true);
       expect(model.alarmName, 'Morning class');
+      expect(model.mathStop, true);
       expect(alarm.error, isNull);
       expect(AlarmPresenter(alarm: model).alarmName, 'Morning class');
 
       expect(
-        alarm.updateAlarm(
+        await alarm.updateAlarm(
           false,
           const TimeOfDay(hour: 7, minute: 0),
-           'alarm.wav',
+          'audio/alarm_sounds/alarm.wav',
+          false,
           false,
           '',
         ),
@@ -182,6 +211,7 @@ void main() {
       expect(model.alarmTime, newTime);
       expect(model.notificationsOn, true);
       expect(model.alarmName, 'Morning class');
+      expect(model.mathStop, true);
     },
   );
 }

@@ -35,6 +35,11 @@ class TestJournalStore extends JournalStore {
 
   bool failReads = false;
   bool failDeletion = false;
+  bool failRatingReads = false;
+  Future<void>? ratingReadDelay;
+  bool failEntryDeletion = false;
+  Future<void>? entryDeletionDelay;
+  int entryDeletionAttempts = 0;
   Future<void>? readDelay;
   Future<void>? deletionDelay;
   int deletions = 0;
@@ -43,6 +48,21 @@ class TestJournalStore extends JournalStore {
   Future<void>? favoriteReadDelay;
   Future<void>? favoriteWriteDelay;
   int favoriteWrites = 0;
+
+  @override
+  Future<int?> loadStressRating(String date) async {
+    await ratingReadDelay;
+    if (failRatingReads) throw StateError('rating read failed');
+    return super.loadStressRating(date);
+  }
+
+  @override
+  Future<void> deleteEntry(String date) async {
+    entryDeletionAttempts++;
+    await entryDeletionDelay;
+    if (failEntryDeletion) throw StateError('entry deletion failed');
+    return super.deleteEntry(date);
+  }
 
   Future<void> _readFavorites() async {
     await favoriteReadDelay;

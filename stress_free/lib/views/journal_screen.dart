@@ -44,6 +44,7 @@ class _JournalScreenState extends State<JournalScreen> {
   bool _loading = true;
   bool _loadFailed = false;
   bool _searchBusy = false;
+  final Set<String> _deleting = {};
 
   @override
   void initState() {
@@ -108,27 +109,47 @@ class _JournalScreenState extends State<JournalScreen> {
   }
 
   Future<void> _confirmDeleteEntry(String date) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete journal entry?'),
-        content: Text('Are you sure you want to delete the entry for $date?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
+    if (!mounted || !_deleting.add(date)) return;
+    setState(() {});
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Delete journal entry?'),
+          content: Text('Are you sure you want to delete the entry for $date?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Delete'),
+            ),
+          ],
+        ),
+      );
 
-    if (confirmed != true || !mounted) return;
-    await _store.deleteEntry(date);
-    if (mounted) await _refreshEntries();
+      if (confirmed != true || !mounted) return;
+      await _store.deleteEntry(date);
+      if (mounted) await _refreshEntries();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Could not delete journal for $date. Please try again.',
+          ),
+          action: SnackBarAction(
+            label: 'Retry',
+            onPressed: () => _confirmDeleteEntry(date),
+          ),
+        ),
+      );
+    } finally {
+      _deleting.remove(date);
+      if (mounted) setState(() {});
+    }
   }
 
   Future<void> _openEditor(String date) async {
@@ -436,7 +457,9 @@ class _JournalScreenState extends State<JournalScreen> {
                             Icons.delete_outline,
                             color: Colors.red,
                           ),
-                          onPressed: () => _confirmDeleteEntry(date),
+                          onPressed: _deleting.contains(date)
+                              ? null
+                              : () => _confirmDeleteEntry(date),
                         ),
                         onTap: () => _openEditor(date),
                       ),

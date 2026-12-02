@@ -57,6 +57,9 @@ dev_dependencies:
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
   fake_cloud_firestore: 3.1.0
+  firebase_core_platform_interface: ^6.0.3
+  firebase_auth_platform_interface: ^7.7.3
+  cloud_firestore_platform_interface: ^6.6.12
   flutter_launcher_icons: ^0.14.4
 
 # For information on the generic Dart part of this file, see the
