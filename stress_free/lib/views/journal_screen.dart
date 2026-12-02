@@ -1,17 +1,16 @@
 
 import 'dart:async';
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../models/journal_preferences_store.dart';
 import '../models/journal_store.dart';
-
 import '../presenters/journal_settings_presenter.dart';
+
+import 'homescreen.dart';
 import 'journal_edit_screen.dart';
 import 'journal_settings_screen.dart';
 import 'stress_statistics_screen.dart';
-import 'homescreen.dart';
 
 class JournalScreen extends StatefulWidget {
   const JournalScreen({
@@ -38,16 +37,19 @@ class _JournalScreenState extends State<JournalScreen> {
       TextEditingController();
 
   Map<String, String> _entries = {};
+
   bool _loading = true;
   bool _loadFailed = false;
   bool _searchBusy = false;
+  bool _creatingNew = false;
 
   @override
   void initState() {
     super.initState();
 
     _store = widget.store ?? JournalStore();
-    _preferences = widget.preferences ?? JournalPreferencesStore();
+    _preferences =
+        widget.preferences ?? JournalPreferencesStore();
 
     _settings = JournalSettingsPresenter(
       journals: _store,
@@ -56,6 +58,10 @@ class _JournalScreenState extends State<JournalScreen> {
 
     _refreshEntries();
   }
+
+  
+  // LOAD JOURNAL ENTRIES
+  
 
   Future<void> _refreshEntries() async {
     setState(() {
@@ -77,7 +83,9 @@ class _JournalScreenState extends State<JournalScreen> {
       if (_settings.message != null) {
         _showMessage(_settings.message!);
       }
-    } catch (_) {
+    } catch (error) {
+      debugPrint('Could not load journals: $error');
+
       if (!mounted) return;
 
       setState(() {
@@ -86,6 +94,10 @@ class _JournalScreenState extends State<JournalScreen> {
       });
     }
   }
+
+  
+  // JOURNAL SETTINGS
+  
 
   Future<void> _openSettings() async {
     if (widget.onOpenSettings != null) {
@@ -101,30 +113,39 @@ class _JournalScreenState extends State<JournalScreen> {
       );
     }
 
-    if (mounted) await _refreshEntries();
+    if (mounted) {
+      await _refreshEntries();
+    }
   }
 
+  // Display a message to the user.
   void _showMessage(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
     );
   }
 
+  
+  // DELETE JOURNAL
+  
+
   Future<void> _confirmDeleteEntry(String date) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('Delete journal entry?'),
         content: Text(
           'Are you sure you want to delete the entry for $date?',
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(false),
             child: const Text('Cancel'),
           ),
           TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(true),
             child: const Text('Delete'),
           ),
         ],
@@ -133,10 +154,22 @@ class _JournalScreenState extends State<JournalScreen> {
 
     if (confirmed != true || !mounted) return;
 
-    await _store.deleteEntry(date);
+    try {
+      await _store.deleteEntry(date);
 
-    if (mounted) await _refreshEntries();
+      if (mounted) {
+        await _refreshEntries();
+      }
+    } catch (error) {
+      if (mounted) {
+        _showMessage('Could not delete journal: $error');
+      }
+    }
   }
+
+
+  // OPEN JOURNAL EDITOR
+  
 
   Future<void> _openEditor(String date) async {
     if (_loading || _loadFailed) return;
@@ -152,71 +185,75 @@ class _JournalScreenState extends State<JournalScreen> {
       ),
     );
 
-    if (mounted) await _refreshEntries();
+    if (mounted) {
+      await _refreshEntries();
+    }
   }
+
+  
+  // SHARED CALENDAR FUNCTIONS
+  
+
+  // Convert a DateTime into YYYY-MM-DD.
+  String _formatDate(DateTime date) {
+    final year = date.year.toString().padLeft(4, '0');
+    final month = date.month.toString().padLeft(2, '0');
+    final day = date.day.toString().padLeft(2, '0');
+
+    return '$year-$month-$day';
+  }
+
+  // Shared calendar for both searching and creating journals.
+  Future<DateTime?> _showJournalCalendar({
+    required DateTime initialDate,
+    required String title,
+  }) {
+    final firstDate = DateTime(1900);
+    final lastDate = DateTime(2100, 12, 31);
+
+    // Ensure the initial date is inside the allowed range.
+    final validInitialDate = initialDate.isBefore(firstDate)
+        ? firstDate
+        : initialDate.isAfter(lastDate)
+            ? lastDate
+            : initialDate;
+
+    return showDatePicker(
+      context: context,
+      initialDate: validInitialDate,
+      firstDate: firstDate,
+      lastDate: lastDate,
+      initialEntryMode: DatePickerEntryMode.calendar,
+      helpText: title,
+    );
+  }
+
+  
+  // PICK DATE FOR SEARCH
+  
 
   Future<void> _pickSearchDate() async {
     final initialDate =
         DateTime.tryParse(_searchController.text.trim()) ??
-            DateTime.now();
+        DateTime.now();
 
-    DateTime selectedDate = initialDate;
-
-    final pickedDate = await showModalBottomSheet<DateTime>(
-      context: context,
-      builder: (sheetContext) => SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 340,
-          child: Column(
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  TextButton(
-                    onPressed: () =>
-                        Navigator.of(sheetContext).pop(),
-                    child: const Text('Cancel'),
-                  ),
-                  const Text('Select a date'),
-                  TextButton(
-                    onPressed: () =>
-                        Navigator.of(sheetContext).pop(selectedDate),
-                    child: const Text('Done'),
-                  ),
-                ],
-              ),
-              Expanded(
-                child: CupertinoDatePicker(
-                  mode: CupertinoDatePickerMode.date,
-                  dateOrder: DatePickerDateOrder.ymd,
-                  minimumYear: 1900,
-                  maximumYear: 2100,
-                  initialDateTime: initialDate,
-                  onDateTimeChanged: (date) {
-                    selectedDate = date;
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+    final selectedDate = await _showJournalCalendar(
+      initialDate: initialDate,
+      title: 'Select Journal Date',
     );
 
-    if (!mounted || pickedDate == null) return;
+    if (!mounted || selectedDate == null) return;
 
-    final year = pickedDate.year.toString().padLeft(4, '0');
-    final month = pickedDate.month.toString().padLeft(2, '0');
-    final day = pickedDate.day.toString().padLeft(2, '0');
-
-    setState(() {
-      _searchController.text = '$year-$month-$day';
-    });
+    _searchController.text = _formatDate(selectedDate);
   }
+
+  
+  // SEARCH JOURNALS BY DATE
+  
 
   Future<void> _viewByDate() async {
     if (_loading || _loadFailed || _searchBusy) return;
+
     if (_searchController.text.trim().isEmpty) return;
 
     final date = validatedDate(_searchController.text);
@@ -226,12 +263,16 @@ class _JournalScreenState extends State<JournalScreen> {
       return;
     }
 
+    // Open an existing journal.
     if (_entries.containsKey(date)) {
       await _openEditor(date);
       return;
     }
 
-    setState(() => _searchBusy = true);
+    // Ask before creating a journal for a missing date.
+    setState(() {
+      _searchBusy = true;
+    });
 
     try {
       final shouldCreate = await showDialog<bool>(
@@ -277,17 +318,97 @@ class _JournalScreenState extends State<JournalScreen> {
       await _openEditor(date);
     } finally {
       if (mounted) {
-        setState(() => _searchBusy = false);
+        setState(() {
+          _searchBusy = false;
+        });
       }
     }
   }
 
-  void _createNew() {
-    final today = DateTime.now()
-        .toIso8601String()
-        .substring(0, 10);
+  // ---------------------------------------
+  // CREATE NEW JOURNAL
+  // ---------------------------------------
 
-    _openEditor(today);
+  Future<void> _createNew() async {
+    if (_loading ||
+        _loadFailed ||
+        _searchBusy ||
+        _creatingNew) {
+      return;
+    }
+
+    setState(() {
+      _creatingNew = true;
+    });
+
+    try {
+      final today = DateTime.now();
+      final todayString = _formatDate(today);
+
+      // No journal exists today: create one normally.
+      if (!_entries.containsKey(todayString)) {
+        await _openEditor(todayString);
+        return;
+      }
+
+      // A journal already exists today.
+      // Ask whether the user wants another date.
+      final shouldCreate = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Journal Already Exists'),
+          content: Text(
+            'You already have a journal for $todayString. '
+            'Would you like to create a new journal '
+            'for a different date?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () =>
+                  Navigator.of(dialogContext).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () =>
+                  Navigator.of(dialogContext).pop(true),
+              child: const Text('Choose Date'),
+            ),
+          ],
+        ),
+      );
+
+      // Cancel leaves everything unchanged.
+      if (!mounted || shouldCreate != true) return;
+
+      // Open the shared calendar.
+      // Start at tomorrow, but allow other dates too.
+      final selectedDate = await _showJournalCalendar(
+        initialDate: today.add(const Duration(days: 1)),
+        title: 'Select a Date for New Journal',
+      );
+
+      if (!mounted || selectedDate == null) return;
+
+      final dateString = _formatDate(selectedDate);
+
+      // Never open an existing journal as a new entry.
+      if (_entries.containsKey(dateString)) {
+        _showMessage(
+          'A journal already exists for $dateString. '
+          'Please select another date.',
+        );
+        return;
+      }
+
+      // Open an empty journal for the selected date.
+      await _openEditor(dateString);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _creatingNew = false;
+        });
+      }
+    }
   }
 
   @override
@@ -297,38 +418,49 @@ class _JournalScreenState extends State<JournalScreen> {
     super.dispose();
   }
 
+  // ---------------------------------------
+  // JOURNAL SCREEN UI
+  // ---------------------------------------
+
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
     final dates = _entries.keys.toList()
       ..sort((a, b) => b.compareTo(a));
 
     return Scaffold(
       appBar: AppBar(
+        backgroundColor:
+            const Color.fromARGB(255, 0, 203, 182),
+
         title: const Text('Reflective Journaling'),
         centerTitle: true,
         leadingWidth: 100,
+
+        // Return to Home.
         leading: TextButton.icon(
           onPressed: () {
             Navigator.pushReplacement(
               context,
               MaterialPageRoute(
-                builder: (context) => const HomePage(),
+                builder: (_) => HomePage(),
               ),
             );
           },
-          icon: const Icon(Icons.arrow_back, size: 18),
-          label: Text(
+          icon: const Icon(
+            Icons.arrow_back,
+            size: 18,
+          ),
+          label: const Text(
             'Home',
-            style: TextStyle(color: colorScheme.onPrimary),
+            style: TextStyle(color: Colors.black),
           ),
           style: TextButton.styleFrom(
-            padding: const EdgeInsets.only(left: 8.0),
+            padding: const EdgeInsets.only(left: 8),
             alignment: Alignment.centerLeft,
-            iconColor: colorScheme.onPrimary,
+            iconColor: Colors.black,
           ),
         ),
+
         actions: [
           IconButton(
             tooltip: 'Journal settings',
@@ -338,6 +470,10 @@ class _JournalScreenState extends State<JournalScreen> {
         ],
       ),
 
+      
+      // JOURNAL CONTENT
+      
+
       body: _loading || _loadFailed
           ? Center(
               child: _loading
@@ -346,7 +482,8 @@ class _JournalScreenState extends State<JournalScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         const Text(
-                          'Could not load journals. Please try again.',
+                          'Could not load journals. '
+                          'Please try again.',
                         ),
                         const SizedBox(height: 8),
                         ElevatedButton(
@@ -363,6 +500,7 @@ class _JournalScreenState extends State<JournalScreen> {
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                // Date search.
                 const Text('Find an entry by date'),
 
                 const SizedBox(height: 8),
@@ -370,16 +508,20 @@ class _JournalScreenState extends State<JournalScreen> {
                 TextField(
                   controller: _searchController,
                   readOnly: true,
-                  onTap: _searchBusy ? null : _pickSearchDate,
+                  onTap:
+                      _searchBusy ? null : _pickSearchDate,
                   decoration: InputDecoration(
                     border: const OutlineInputBorder(),
                     labelText: 'Entry date',
                     hintText: 'YYYY-MM-DD',
                     suffixIcon: IconButton(
                       tooltip: 'Select date',
-                      icon: const Icon(Icons.calendar_month),
-                      onPressed:
-                          _searchBusy ? null : _pickSearchDate,
+                      icon: const Icon(
+                        Icons.calendar_month,
+                      ),
+                      onPressed: _searchBusy
+                          ? null
+                          : _pickSearchDate,
                     ),
                   ),
                 ),
@@ -387,26 +529,27 @@ class _JournalScreenState extends State<JournalScreen> {
                 const SizedBox(height: 8),
 
                 ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: colorScheme.secondary,
-                    foregroundColor: colorScheme.onSecondary,
-                  ),
-                  onPressed: _searchBusy ? null : _viewByDate,
+                  onPressed:
+                      _searchBusy ? null : _viewByDate,
                   child: const Text('View'),
                 ),
 
                 const SizedBox(height: 24),
 
+                // Recent journals.
                 Text(
                   'Recent entries',
-                  style: Theme.of(context).textTheme.titleLarge,
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleLarge,
                 ),
 
                 const SizedBox(height: 8),
 
                 if (dates.isEmpty)
                   const Text(
-                    'No journal entries yet. Tap + to start writing.',
+                    'No journal entries yet. '
+                    'Tap + to start writing.',
                   )
                 else
                   ...dates.take(10).map(
@@ -415,21 +558,28 @@ class _JournalScreenState extends State<JournalScreen> {
                         title: Text(
                           date,
                           style: TextStyle(
-                            fontFamily: _settings.font.family,
+                            fontFamily:
+                                _settings.font.family,
                           ),
                         ),
+
                         subtitle: Text(
                           _entries[date]!.trim().isEmpty
                               ? '(Empty entry)'
-                              : _entries[date]!.replaceAll('\n', ' '),
+                              : _entries[date]!
+                                  .replaceAll('\n', ' '),
                           maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
+                          overflow:
+                              TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontFamily: _settings.font.family,
+                            fontFamily:
+                                _settings.font.family,
                           ),
                         ),
+
                         trailing: IconButton(
-                          tooltip: 'Delete entry for $date',
+                          tooltip:
+                              'Delete entry for $date',
                           icon: const Icon(
                             Icons.delete_outline,
                             color: Colors.red,
@@ -437,6 +587,7 @@ class _JournalScreenState extends State<JournalScreen> {
                           onPressed: () =>
                               _confirmDeleteEntry(date),
                         ),
+
                         onTap: () => _openEditor(date),
                       ),
                     ),
@@ -444,16 +595,24 @@ class _JournalScreenState extends State<JournalScreen> {
 
                 const SizedBox(height: 24),
 
+                // Favorite journals placeholder.
                 Text(
                   'Favorite journals',
-                  style: Theme.of(context).textTheme.titleLarge,
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleLarge,
                 ),
 
                 const Text(
-                  'Favorites will be added in a future user story.',
+                  'Favorites will be added '
+                  'in a future user story.',
                 ),
               ],
             ),
+
+    
+      // NEW ENTRY AND STATISTICS BUTTONS
+    
 
       floatingActionButton: Column(
         mainAxisSize: MainAxisSize.min,
@@ -461,9 +620,11 @@ class _JournalScreenState extends State<JournalScreen> {
         children: [
           FloatingActionButton.extended(
             heroTag: 'journal_new_entry',
-            backgroundColor: colorScheme.secondary,
-            foregroundColor: colorScheme.onSecondary,
-            onPressed: _loading || _loadFailed ? null : _createNew,
+            onPressed: _loading ||
+                    _loadFailed ||
+                    _creatingNew
+                ? null
+                : _createNew,
             icon: const Icon(Icons.add),
             label: const Text('New Entry'),
           ),
@@ -478,7 +639,8 @@ class _JournalScreenState extends State<JournalScreen> {
             onPressed: () {
               Navigator.of(context).push<void>(
                 MaterialPageRoute(
-                  builder: (_) => const StressStatisticsScreen(),
+                  builder: (_) =>
+                      const StressStatisticsScreen(),
                 ),
               );
             },
