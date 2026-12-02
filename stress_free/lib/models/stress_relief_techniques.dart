@@ -1,6 +1,7 @@
 import 'dart:math';
 
-
+/// A short, original-language summary of guidance from an external source.
+/// Source links are informational; the app does not scrape or call an API.
 class StressReliefTechnique {
   const StressReliefTechnique({
     required this.id,
@@ -17,7 +18,7 @@ class StressReliefTechnique {
   final String sourceUrl;
 }
 
-// Curated, attributed techniques. Add new options here, not in the UI.
+/// Curated, attributed techniques. Add new options here, not in the UI.
 const stressReliefTechniques = <StressReliefTechnique>[
   StressReliefTechnique(
     id: 'slow_breathing', // Keeps existing saved favorite IDs working.
@@ -93,7 +94,7 @@ const stressReliefTechniques = <StressReliefTechnique>[
   ),
 ];
 
-// The local Monday of this calendar week (time set to midnight).
+/// The local Monday of this calendar week (time set to midnight).
 DateTime startOfSuggestionWeek(DateTime localDate) {
   // Calendar arithmetic avoids 23/25-hour days around daylight saving.
   return DateTime(
@@ -104,8 +105,11 @@ DateTime startOfSuggestionWeek(DateTime localDate) {
 }
 
 
-// Choose an unseen technique that is not in the user's favorites.
-
+/// Choose an unseen technique that is not in the user's favorites.
+///
+/// [shownIds] is updated in place. When every non-favorite technique has
+/// already been shown, a new round starts. Favorites are always excluded.
+/// A repeat from the immediately previous week is avoided when possible.
 StressReliefTechnique? chooseNextStressReliefTechnique({
   required Set<String> shownIds,
   required Set<String> favoriteIds,

@@ -124,8 +124,16 @@ class _StressStatisticsScreenState extends State<StressStatisticsScreen> {
       final saved = await _favoritePreferences.getStringList(
         _favoritesStorageKey,
       );
-      final favorites = (saved ?? <String>[]).toSet();
+      // Remove obsolete IDs that no longer exist in the technique catalog.
+      final validIds = stressReliefTechniques.map((item) => item.id).toSet();
+      final favorites = (saved ?? <String>[])
+          .where(validIds.contains)
+          .toSet();
       final chosen = await _loadOrChooseWeeklyTechnique(favorites);
+      debugPrint(
+        'Weekly suggestions: ${stressReliefTechniques.length} available, '
+        '${favorites.length} favorites, chosen=${chosen?.id ?? "none"}',
+      );
 
       if (!mounted) return;
       setState(() {
@@ -519,9 +527,28 @@ class _StressStatisticsScreenState extends State<StressStatisticsScreen> {
                                   ],
                                 )
                               else if (weeklyTechnique == null)
-                                const Text(
-                                  'All available techniques are in your Favorites list. '
-                                  'Remove one from Favorites to get a new weekly suggestion.',
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      stressReliefTechniques.isEmpty
+                                          ? 'No techniques are loaded. Check that '
+                                              'lib/models/stress_relief_techniques.dart '
+                                              'contains the suggestion catalog.'
+                                          : favoriteTechniques.length ==
+                                                  stressReliefTechniques.length
+                                              ? 'Every available technique is in your '
+                                                  'Favorites. Remove one to get a new pick.'
+                                              : 'No weekly suggestion was selected. '
+                                                  'Reload to try choosing an available technique.',
+                                    ),
+                                    const SizedBox(height: 8),
+                                    TextButton.icon(
+                                      icon: const Icon(Icons.refresh),
+                                      label: const Text('Reload suggestion'),
+                                      onPressed: _loadFavorites,
+                                    ),
+                                  ],
                                 )
                               else ...[
                                 Text(
