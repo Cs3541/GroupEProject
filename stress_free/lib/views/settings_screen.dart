@@ -1,9 +1,19 @@
 
 import 'package:flutter/material.dart';
+
 import '../presenters/auth_presenter.dart';
+import '../presenters/alarm_presenter.dart';
+import '../presenters/sleep_session_presenter.dart';
 import '../widgets/auth_service_scope.dart';
+
 import '../views/homescreen.dart';
 import 'theme_settings_screen.dart';
+import 'journal_settings_screen.dart';
+import 'alarm_settings_screen.dart';
+import 'notification_settings_screen.dart';
+
+import '../models/journal_store.dart';
+import '../models/journal_preferences_store.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -59,33 +69,53 @@ class SettingsScreen extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
+
+            // Journal Settings
             ElevatedButton(
               style: ElevatedButton.styleFrom(
                 backgroundColor: colorScheme.secondary,
                 foregroundColor: colorScheme.onSecondary,
               ),
-              onPressed: null,
+              onPressed: () => _navigateToSettings(
+                context,
+                JournalSettingsScreen(
+                  journals: JournalStore(),
+                  preferences: JournalPreferencesStore(),
+                ),
+              ),
               child: const Text('Journal Settings'),
             ),
 
+            // Notification Settings
             ElevatedButton(
               style: ElevatedButton.styleFrom(
                 backgroundColor: colorScheme.secondary,
                 foregroundColor: colorScheme.onSecondary,
               ),
-              onPressed: null,
+              onPressed: () => _navigateToSettings(
+                context,
+                const AffirmationSettingsScreen(),
+              ),
               child: const Text('Notification Settings'),
             ),
 
+            // Alarm Settings
             ElevatedButton(
               style: ElevatedButton.styleFrom(
                 backgroundColor: colorScheme.secondary,
                 foregroundColor: colorScheme.onSecondary,
               ),
-              onPressed: null,
+              onPressed: () => _navigateToSettings(
+                context,
+                AlarmSettingsScreen(
+                  alarmPresenter: AlarmPresenter(),
+                  sleepPresenter: SleepSessionPresenter(),
+                ),
+              ),
               child: const Text('Alarm Settings'),
             ),
 
+            // Theme Settings
             ElevatedButton(
               style: ElevatedButton.styleFrom(
                 backgroundColor: colorScheme.secondary,
@@ -121,6 +151,7 @@ class _LogoutButtonState extends State<_LogoutButton> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+
     _presenter ??= AuthPresenter(
       AuthServiceScope.of(context),
     );
