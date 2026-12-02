@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -31,15 +32,10 @@ class _StressStatisticsScreenState extends State<StressStatisticsScreen> {
   List<MapEntry<String, int>> _dailyRatings = [];
   _TimePeriod _selectedPeriod = _TimePeriod.all;
 
-  // Each week selects one technique from the separate, sourced catalog.
-  StressReliefTechnique get _weeklyTechnique => suggestionForWeek(
-        DateTime.now(),
-        FirebaseAuth.instance.currentUser?.uid ?? 'signed-out',
-      );
-
-  // Favorites are saved on this device, separately for each signed-in user.
+  // Both the favorites and suggestion history are stored per Firebase UID.
   final SharedPreferencesAsync _favoritePreferences = SharedPreferencesAsync();
   Set<String> _favoriteIds = <String>{};
+  StressReliefTechnique? _weeklyTechnique;
   bool _favoritesLoading = true;
   bool _favoriteSaving = false;
   bool _favoritesLoadFailed = false;
@@ -52,11 +48,73 @@ class _StressStatisticsScreenState extends State<StressStatisticsScreen> {
     return 'stress_free_stress_relief_favorites_$uid';
   }
 
+  String get _weeklyStorageKey {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) {
+      throw StateError('Sign in before using stress relief suggestions.');
+    }
+    return 'stress_free_stress_relief_weekly_selection_$uid';
+  }
+
   bool _isFavorite(String id) => _favoriteIds.contains(id);
 
-  List<StressReliefTechnique> get _savedTechniques =>
-      stressReliefTechniques.where((technique) => _isFavorite(technique.id)).toList();
+  List<StressReliefTechnique> get _savedTechniques => stressReliefTechniques
+      .where((technique) => _isFavorite(technique.id))
+      .toList();
 
+  // Read the saved weekly choice and shown IDs. Choose a new suggestion only
+  // when the Monday-Sunday week changes (or the saved choice is invalid).
+  Future<StressReliefTechnique?> _loadOrChooseWeeklyTechnique(
+    Set<String> favorites,
+  ) async {
+    final weekStart = _formatDate(startOfSuggestionWeek(DateTime.now()));
+    final raw = await _favoritePreferences.getString(_weeklyStorageKey);
+
+    Map<String, dynamic> savedState = <String, dynamic>{};
+    if (raw != null) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map<String, dynamic>) savedState = decoded;
+      } catch (error) {
+        debugPrint('Invalid weekly suggestion history: $error');
+      }
+    }
+
+    final validIds = stressReliefTechniques.map((technique) => technique.id).toSet();
+    final storedIds = savedState['shownIds'];
+    final shownIds = storedIds is List
+        ? storedIds.whereType<String>().where(validIds.contains).toSet()
+        : <String>{};
+    final previousId = savedState['selectedId'] is String
+        ? savedState['selectedId'] as String
+        : null;
+
+    // Keep this week's choice unchanged, even if it is favorited midweek.
+    if (savedState['weekStart'] == weekStart && previousId != null) {
+      for (final technique in stressReliefTechniques) {
+        if (technique.id == previousId) return technique;
+      }
+    }
+
+    final chosen = chooseNextStressReliefTechnique(
+      shownIds: shownIds,
+      favoriteIds: favorites,
+      previousTechniqueId: previousId,
+    );
+
+    // One JSON record holds the current week, choice and full shown history.
+    await _favoritePreferences.setString(
+      _weeklyStorageKey,
+      jsonEncode(<String, dynamic>{
+        'weekStart': weekStart,
+        'selectedId': chosen?.id,
+        'shownIds': shownIds.toList()..sort(),
+      }),
+    );
+    return chosen;
+  }
+
+  // Load favorites first because the weekly picker must exclude them.
   Future<void> _loadFavorites() async {
     setState(() {
       _favoritesLoading = true;
@@ -66,21 +124,24 @@ class _StressStatisticsScreenState extends State<StressStatisticsScreen> {
       final saved = await _favoritePreferences.getStringList(
         _favoritesStorageKey,
       );
+      final favorites = (saved ?? <String>[]).toSet();
+      final chosen = await _loadOrChooseWeeklyTechnique(favorites);
+
       if (!mounted) return;
       setState(() {
-        _favoriteIds = (saved ?? <String>[]).toSet();
+        _favoriteIds = favorites;
+        _weeklyTechnique = chosen;
         _favoritesLoading = false;
-        _favoritesLoadFailed = false;
       });
     } catch (error) {
-      debugPrint('Could not load stress relief favorites: $error');
+      debugPrint('Could not load favorites or weekly suggestion: $error');
       if (!mounted) return;
       setState(() {
         _favoritesLoading = false;
         _favoritesLoadFailed = true;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not load favorites: $error')),
+        SnackBar(content: Text('Could not load suggestions: $error')),
       );
     }
   }
@@ -106,6 +167,8 @@ class _StressStatisticsScreenState extends State<StressStatisticsScreen> {
         _favoriteIds = newFavorites;
         _favoriteSaving = false;
       });
+      // If everything was favorited, removing one can create an eligible pick.
+      if (_weeklyTechnique == null) await _loadFavorites();
     } catch (error) {
       debugPrint('Could not save stress relief favorite: $error');
       if (!mounted) return;
@@ -284,7 +347,12 @@ class _StressStatisticsScreenState extends State<StressStatisticsScreen> {
         actions: [
           IconButton(
             tooltip: 'Refresh statistics',
-            onPressed: _loading ? null : _loadRatings,
+            onPressed: _loading || _favoritesLoading || _favoriteSaving
+                ? null
+                : () {
+                    _loadRatings();
+                    _loadFavorites();
+                  },
             icon: const Icon(Icons.refresh),
           ),
         ],
@@ -403,11 +471,7 @@ class _StressStatisticsScreenState extends State<StressStatisticsScreen> {
                             children: [
                               Row(
                                 children: [
-                                  const Icon(
-                                    Icons.eco,
-                                    color: Colors.green,
-                                    size: 28,
-                                  ),
+                                  const Icon(Icons.eco, color: Colors.green, size: 28),
                                   const SizedBox(width: 8),
                                   Expanded(
                                     child: Text(
@@ -415,24 +479,23 @@ class _StressStatisticsScreenState extends State<StressStatisticsScreen> {
                                       style: theme.textTheme.titleMedium,
                                     ),
                                   ),
-                                  IconButton(
-                                    tooltip: _isFavorite(weeklyTechnique.id)
-                                        ? 'Remove from favorites'
-                                        : 'Add to favorites',
-                                    onPressed: _favoritesLoading ||
-                                            _favoritesLoadFailed ||
-                                            _favoriteSaving
-                                        ? null
-                                        : () => _toggleFavorite(
-                                            weeklyTechnique.id,
-                                          ),
-                                    icon: Icon(
-                                      _isFavorite(weeklyTechnique.id)
-                                          ? Icons.favorite
-                                          : Icons.favorite_border,
-                                      color: Colors.red,
+                                  if (weeklyTechnique != null)
+                                    IconButton(
+                                      tooltip: _isFavorite(weeklyTechnique.id)
+                                          ? 'Remove from favorites'
+                                          : 'Add to favorites',
+                                      onPressed: _favoritesLoading ||
+                                              _favoritesLoadFailed ||
+                                              _favoriteSaving
+                                          ? null
+                                          : () => _toggleFavorite(weeklyTechnique.id),
+                                      icon: Icon(
+                                        _isFavorite(weeklyTechnique.id)
+                                            ? Icons.favorite
+                                            : Icons.favorite_border,
+                                        color: Colors.red,
+                                      ),
                                     ),
-                                  ),
                                 ],
                               ),
                               Text(
@@ -441,37 +504,58 @@ class _StressStatisticsScreenState extends State<StressStatisticsScreen> {
                                 style: theme.textTheme.bodySmall,
                               ),
                               const SizedBox(height: 12),
-                              Text(
-                                weeklyTechnique.title,
-                                style: theme.textTheme.titleSmall,
-                              ),
-                              const SizedBox(height: 8),
-                              Text(weeklyTechnique.instructions),
-                              const SizedBox(height: 12),
-                              Text(
-                                'Source: ${weeklyTechnique.sourceName}',
-                                style: theme.textTheme.bodySmall,
-                              ),
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: TextButton.icon(
-                                  onPressed: () => _openSource(
-                                    weeklyTechnique.sourceUrl,
+                              if (_favoritesLoading)
+                                const Center(child: CircularProgressIndicator())
+                              else if (_favoritesLoadFailed)
+                                Row(
+                                  children: [
+                                    const Expanded(
+                                      child: Text('Could not load weekly suggestion.'),
+                                    ),
+                                    TextButton(
+                                      onPressed: _loadFavorites,
+                                      child: const Text('Retry'),
+                                    ),
+                                  ],
+                                )
+                              else if (weeklyTechnique == null)
+                                const Text(
+                                  'All available techniques are in your Favorites list. '
+                                  'Remove one from Favorites to get a new weekly suggestion.',
+                                )
+                              else ...[
+                                Text(
+                                  weeklyTechnique.title,
+                                  style: theme.textTheme.titleSmall,
+                                ),
+                                const SizedBox(height: 8),
+                                Text(weeklyTechnique.instructions),
+                                const SizedBox(height: 12),
+                                Text(
+                                  'Source: ${weeklyTechnique.sourceName}',
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: TextButton.icon(
+                                    onPressed: () => _openSource(
+                                      weeklyTechnique.sourceUrl,
+                                    ),
+                                    icon: const Icon(Icons.link, size: 18),
+                                    label: const Text('Show Original Source Link'),
                                   ),
-                                  icon: const Icon(Icons.link, size: 18),
-                                  label: const Text('Show Original Source Link'),
                                 ),
-                              ),
-                              if (_isFavorite(weeklyTechnique.id)) ...[
-                                const SizedBox(height: 8),
-                                const Chip(
-                                  avatar: Icon(Icons.favorite, color: Colors.red),
-                                  label: Text('Favorite'),
-                                ),
-                              ],
-                              if (_favoritesLoading || _favoriteSaving) ...[
-                                const SizedBox(height: 8),
-                                const LinearProgressIndicator(),
+                                if (_isFavorite(weeklyTechnique.id)) ...[
+                                  const SizedBox(height: 8),
+                                  const Chip(
+                                    avatar: Icon(Icons.favorite, color: Colors.red),
+                                    label: Text('Favorite'),
+                                  ),
+                                ],
+                                if (_favoriteSaving) ...[
+                                  const SizedBox(height: 8),
+                                  const LinearProgressIndicator(),
+                                ],
                               ],
                             ],
                           ),
