@@ -4,21 +4,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stress_free/models/alarm_model.dart';
 import 'package:stress_free/models/journal_preferences_store.dart';
-import 'package:stress_free/models/journal_store.dart';
 import 'package:stress_free/presenters/alarm_presenter.dart';
 import 'package:stress_free/presenters/journal_settings_presenter.dart';
 
 import 'support/memory_preferences.dart';
+import 'support/test_journal_store.dart';
 
 void main() {
   late MemoryPreferences memory;
-  late JournalStore journals;
+  late TestJournalStore journals;
   late JournalPreferencesStore preferences;
   late JournalSettingsPresenter presenter;
 
   setUp(() {
     memory = MemoryPreferences();
-    journals = JournalStore(preferences: memory);
+    journals = TestJournalStore();
     preferences = JournalPreferencesStore(preferences: memory);
     presenter = JournalSettingsPresenter(
       journals: journals,
@@ -32,7 +32,7 @@ void main() {
     await journals.saveEntry('2026-10-28', 'Keep my thoughts');
     await presenter.clearAll(confirm: () async => false);
     expect(await journals.loadAll(), {'2026-10-28': 'Keep my thoughts'});
-    expect(memory.removals, 0);
+    expect(journals.deletions, 0);
     expect(presenter.busy, false);
   });
 
@@ -43,12 +43,12 @@ void main() {
       final confirmation = Completer<bool>();
       final pending = presenter.clearAll(confirm: () => confirmation.future);
       expect(presenter.busy, true);
-      expect(memory.removals, 0);
+      expect(journals.deletions, 0);
       await presenter.clearAll(confirm: () => throw StateError('duplicate'));
       confirmation.complete(true);
       await pending;
       expect(await journals.loadAll(), isEmpty);
-      expect(memory.removals, 1);
+      expect(journals.deletions, 1);
       expect(presenter.message, 'All journal entries deleted.');
       expect(presenter.busy, false);
     },
@@ -56,12 +56,12 @@ void main() {
 
   test('failed deletion gives feedback and permits retry', () async {
     await journals.saveEntry('2026-10-28', 'Keep this on failure');
-    memory.failRemoval = true;
+    journals.failDeletion = true;
     await presenter.clearAll(confirm: () async => true);
     expect(presenter.message, contains('Could not delete'));
     expect(await journals.loadAll(), isNotEmpty);
     expect(presenter.busy, false);
-    memory.failRemoval = false;
+    journals.failDeletion = false;
     await presenter.clearAll(confirm: () async => true);
     expect(await journals.loadAll(), isEmpty);
   });
@@ -70,7 +70,7 @@ void main() {
     'font survives a new store and presenter without changing entries',
     () async {
       await journals.saveEntry('2026-10-28', 'Original\ncontent');
-      final original = memory.values[JournalStore.storageKey];
+      final original = await journals.reloaded.loadAll();
       await presenter.selectFont(JournalFont.serif);
       final reloaded = JournalSettingsPresenter(
         journals: journals,
@@ -79,7 +79,7 @@ void main() {
       addTearDown(reloaded.dispose);
       await reloaded.loadFont();
       expect(reloaded.font, JournalFont.serif);
-      expect(memory.values[JournalStore.storageKey], original);
+      expect(await journals.reloaded.loadAll(), original);
       await presenter.clearAll(confirm: () async => true);
       expect(await preferences.loadFont(), JournalFont.serif);
     },
@@ -127,7 +127,7 @@ void main() {
       local.dispose();
       confirmation.complete(true);
       await pending;
-      expect(memory.removals, 0);
+      expect(journals.deletions, 0);
     },
   );
 

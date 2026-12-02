@@ -3,12 +3,12 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 //Stores journals and optional 0–10 stress ratings in Cloud Firestore.
 //Firebase must be initialized and a user must be signed in before calling
-// these methods. 
+// these methods.
 
 class JournalStore {
   JournalStore({FirebaseFirestore? firestore, FirebaseAuth? auth})
-      : _firestore = firestore ?? FirebaseFirestore.instance,
-        _auth = auth ?? FirebaseAuth.instance;
+    : _firestore = firestore ?? FirebaseFirestore.instance,
+      _auth = auth ?? FirebaseAuth.instance;
 
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
@@ -65,12 +65,33 @@ class JournalStore {
     return rating is int && rating >= 0 && rating <= 10 ? rating : null;
   }
 
+  /// Reads stored flags; legacy entries without the field are not favorites.
+  Future<Map<String, bool>> loadAllFavoriteStatuses() async {
+    final snapshot = await _journals.get();
+    return {
+      for (final document in snapshot.docs)
+        document.id: document.data()['isFavorite'] == true,
+    };
+  }
+
+  Future<bool> loadFavorite(String date) async {
+    final document = await _journals.doc(date).get();
+    return document.data()?['isFavorite'] == true;
+  }
+
+  /// Changes only the flag on an existing entry, preserving all other fields.
+  /// update also prevents a deleted entry from being recreated by a stale list.
+  Future<void> setFavorite(String date, bool isFavorite) async {
+    await _journals.doc(date).update({'isFavorite': isFavorite});
+  }
+
   /// Creates or updates the entry for a date.
 
   Future<void> saveEntry(
     String date,
     String content, {
     int? stressRating,
+    bool? isFavorite,
   }) async {
     if (stressRating != null && (stressRating < 0 || stressRating > 10)) {
       throw RangeError.range(stressRating, 0, 10, 'stressRating');
@@ -86,7 +107,10 @@ class JournalStore {
       data['stressRating'] = stressRating;
     }
 
-  
+    if (isFavorite != null) {
+      data['isFavorite'] = isFavorite;
+    }
+
     await _journals.doc(date).set(data, SetOptions(merge: true));
   }
 

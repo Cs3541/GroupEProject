@@ -1,21 +1,48 @@
 import 'package:flutter/foundation.dart';
 
-/// Filters saved journal content while leaving storage and navigation unchanged.
+enum JournalSortOrder {
+  newestFirst('Newest first'),
+  oldestFirst('Oldest first');
+
+  const JournalSortOrder(this.label);
+  final String label;
+}
+
+/// Filters and sorts saved content without changing storage or navigation.
 class JournalSearchPresenter extends ChangeNotifier {
   Map<String, String> _entries = const {};
   String _query = '';
+  JournalSortOrder _sortOrder = JournalSortOrder.newestFirst;
 
   Map<String, String> get entries => _entries;
   bool get searching => _query.isNotEmpty;
+  JournalSortOrder get sortOrder => _sortOrder;
 
-  /// Newest first, including older entries beyond the recent-entry list.
+  /// Includes every matching entry, sorted by its journal date, not update time.
   List<String> get visibleDates {
     final dates = _entries.entries
         .where((entry) => entry.value.toLowerCase().contains(_query))
         .map((entry) => entry.key)
         .toList();
-    dates.sort((a, b) => b.compareTo(a));
+    dates.sort((a, b) {
+      final first = DateTime.tryParse(a);
+      final second = DateTime.tryParse(b);
+      // Unexpected legacy keys stay accessible at the end in either order.
+      if (first == null && second == null) return a.compareTo(b);
+      if (first == null) return 1;
+      if (second == null) return -1;
+      final comparison = first.compareTo(second);
+      return _sortOrder == JournalSortOrder.newestFirst
+          ? -comparison
+          : comparison;
+    });
     return dates;
+  }
+
+  void setSortOrder(JournalSortOrder order) {
+    if (_sortOrder == order) return;
+    _sortOrder = order;
+    notifyListeners();
   }
 
   void updateEntries(Map<String, String> entries) {

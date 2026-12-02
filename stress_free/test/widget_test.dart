@@ -2,14 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stress_free/main.dart';
 import 'package:stress_free/models/alarm_model.dart';
+import 'package:stress_free/models/auth_service.dart';
 import 'package:stress_free/models/journal_preferences_store.dart';
-import 'package:stress_free/models/journal_store.dart';
 import 'package:stress_free/presenters/alarm_presenter.dart';
 import 'package:stress_free/views/journal_screen.dart';
 import 'package:stress_free/views/main_affirmation_screen.dart';
 import 'package:stress_free/views/main_alarm_screen.dart';
 
 import 'support/memory_preferences.dart';
+import 'support/fake_auth_service.dart';
+import 'support/test_journal_store.dart';
 
 Future<void> chooseAlarmTime(WidgetTester tester) async {
   await tester.tap(find.widgetWithText(ElevatedButton, '8:00 AM'));
@@ -26,11 +28,15 @@ Future<void> chooseAlarmTime(WidgetTester tester) async {
   expect(find.widgetWithText(ElevatedButton, '9:30 AM'), findsOneWidget);
 }
 
-Future<void> openJournals(WidgetTester tester, MemoryPreferences memory) async {
+Future<void> openJournals(
+  WidgetTester tester,
+  MemoryPreferences memory,
+  TestJournalStore store,
+) async {
   await tester.pumpWidget(
     MaterialApp(
       home: JournalScreen(
-        store: JournalStore(preferences: memory),
+        store: store,
         preferences: JournalPreferencesStore(preferences: memory),
       ),
     ),
@@ -39,28 +45,39 @@ Future<void> openJournals(WidgetTester tester, MemoryPreferences memory) async {
 }
 
 void main() {
-  testWidgets('app starts with existing home and bottom navigation', (
+  testWidgets('restored session opens home with existing navigation', (
     tester,
   ) async {
-    await tester.pumpWidget(const StressFreeApp());
-    expect(find.text('Welcome to the Stress Free app!'), findsOneWidget);
-    expect(find.byType(BottomNavigationBar), findsOneWidget);
+    final auth = FakeAuthService(initialUser: const AuthUser(uid: 'restored'));
+    addTearDown(auth.dispose);
+    await tester.pumpWidget(StressFreeApp(authService: auth));
+    await tester.pumpAndSettle();
+    expect(find.text('Stress Free - Home'), findsOneWidget);
+    for (final destination in [
+      'Alarms',
+      'Journal',
+      'Affirmations',
+      'Ambient Audio',
+      'Settings',
+    ]) {
+      expect(find.text(destination), findsOneWidget);
+    }
   });
 
   testWidgets(
     'gear opens settings; cancel preserves entries; delete refreshes list',
     (tester) async {
       final memory = MemoryPreferences();
-      final store = JournalStore(preferences: memory);
+      final store = TestJournalStore();
       await store.saveEntry('2026-10-28', 'My journal content');
-      await openJournals(tester, memory);
+      await openJournals(tester, memory, store);
       expect(find.text('My journal content'), findsOneWidget);
       await tester.tap(find.byTooltip('Journal settings'));
       await tester.pumpAndSettle();
       expect(find.text('Change Font'), findsOneWidget);
       await tester.tap(find.text('Clear All Journals'));
       await tester.pumpAndSettle();
-      expect(memory.removals, 0);
+      expect(store.deletions, 0);
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       expect(await store.loadAll(), isNotEmpty);
@@ -84,10 +101,10 @@ void main() {
     tester,
   ) async {
     final memory = MemoryPreferences();
-    await JournalStore(preferences: memory)
-        .saveEntry('2026-10-28', 'Keep this');
-    memory.failRemoval = true;
-    await openJournals(tester, memory);
+    final store = TestJournalStore();
+    await store.saveEntry('2026-10-28', 'Keep this');
+    store.failDeletion = true;
+    await openJournals(tester, memory, store);
     await tester.tap(find.byTooltip('Journal settings'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Clear All Journals'));
@@ -107,9 +124,9 @@ void main() {
     'font selection persists and styles previews and editor without losing content',
     (tester) async {
       final memory = MemoryPreferences();
-      final store = JournalStore(preferences: memory);
+      final store = TestJournalStore();
       await store.saveEntry('2026-10-28', 'Original content');
-      await openJournals(tester, memory);
+      await openJournals(tester, memory, store);
       await tester.tap(find.byTooltip('Journal settings'));
       await tester.pumpAndSettle();
       await tester.tap(find.byType(DropdownButton<JournalFont>));
@@ -138,7 +155,7 @@ void main() {
       );
       // Recreate the screen to verify the preference is loaded on a fresh visit.
       await tester.pumpWidget(const SizedBox());
-      await openJournals(tester, memory);
+      await openJournals(tester, memory, store);
       expect(
         tester.widget<Text>(find.text('Original content')).style?.fontFamily,
         JournalFont.serif.family,
@@ -146,29 +163,39 @@ void main() {
     },
   );
 
-  testWidgets('date lookup and new entry retain existing journal workflow', (
+  testWidgets('date lookup confirms creation and editor validates dates', (
     tester,
   ) async {
     final memory = MemoryPreferences();
-    await openJournals(tester, memory);
+    final store = TestJournalStore();
+    await openJournals(tester, memory, store);
+    await tester.tap(find.byTooltip('Select date'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('View'));
+    await tester.pumpAndSettle();
+    expect(find.text('No journal found'), findsOneWidget);
+    await tester.tap(find.text('Yes, create'));
+    await tester.pumpAndSettle();
     await tester.enterText(
-      find.widgetWithText(TextField, 'Entry date'),
+      find.widgetWithText(TextField, 'Date (YYYY-MM-DD)'),
       '2026-02-30',
     );
-    await tester.tap(find.text('View'));
+    final original = await store.reloaded.loadAll();
+    await tester.tap(find.byTooltip('Save and go back'));
     await tester.pumpAndSettle();
     expect(find.text('Enter a valid date as YYYY-MM-DD.'), findsOneWidget);
+    expect(await store.reloaded.loadAll(), original);
     await tester.enterText(
-      find.widgetWithText(TextField, 'Entry date'),
-      '2026-10-27',
+      find.widgetWithText(TextField, 'Date (YYYY-MM-DD)'),
+      original.keys.single,
     );
-    await tester.tap(find.text('View'));
-    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, 'A new reflection');
     await tester.tap(find.byTooltip('Save and go back'));
     await tester.pumpAndSettle();
-    expect(await JournalStore(preferences: memory).loadAll(), {
-      '2026-10-27': 'A new reflection',
+    expect(await store.reloaded.loadAll(), {
+      original.keys.single: 'A new reflection',
     });
     expect(find.text('A new reflection'), findsOneWidget);
   });

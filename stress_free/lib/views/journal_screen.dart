@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import '../models/journal_preferences_store.dart';
 import '../models/journal_store.dart';
 
+import '../presenters/journal_search_presenter.dart';
+import '../presenters/journal_favorites_presenter.dart';
 import '../presenters/journal_settings_presenter.dart';
 import 'journal_edit_screen.dart';
 import 'journal_settings_screen.dart';
@@ -14,7 +16,7 @@ import 'homescreen.dart';
 
 class JournalScreen extends StatefulWidget {
   /// navigate to this screen from Home.
- 
+
   const JournalScreen({
     super.key,
     this.onOpenSettings,
@@ -34,8 +36,11 @@ class _JournalScreenState extends State<JournalScreen> {
   late final JournalStore _store;
   late final JournalPreferencesStore _preferences;
   late final JournalSettingsPresenter _settings;
+  late final JournalFavoritesPresenter _favorites;
+  final JournalSearchPresenter _search = JournalSearchPresenter();
+  final TextEditingController _keywordController = TextEditingController();
   final TextEditingController _searchController = TextEditingController();
-  Map<String, String> _entries = {};
+  Map<String, String> get _entries => _search.entries;
   bool _loading = true;
   bool _loadFailed = false;
   bool _searchBusy = false;
@@ -49,8 +54,13 @@ class _JournalScreenState extends State<JournalScreen> {
       journals: _store,
       preferences: _preferences,
     );
+    _favorites = JournalFavoritesPresenter(store: _store)
+      ..addListener(_onSearchChanged);
+    _search.addListener(_onSearchChanged);
     _refreshEntries();
   }
+
+  void _onSearchChanged() => setState(() {});
 
   Future<void> _refreshEntries() async {
     setState(() {
@@ -59,10 +69,11 @@ class _JournalScreenState extends State<JournalScreen> {
     });
     try {
       final entries = await _store.loadAll();
+      await _favorites.load();
       await _settings.loadFont();
       if (!mounted) return;
+      _search.updateEntries(entries);
       setState(() {
-        _entries = entries;
         _loading = false;
       });
       if (_settings.message != null) _showMessage(_settings.message!);
@@ -158,7 +169,8 @@ class _JournalScreenState extends State<JournalScreen> {
                   ),
                   const Text('Select a date'),
                   TextButton(
-                    onPressed: () => Navigator.of(sheetContext).pop(selectedDate),
+                    onPressed: () =>
+                        Navigator.of(sheetContext).pop(selectedDate),
                     child: const Text('Done'),
                   ),
                 ],
@@ -239,7 +251,7 @@ class _JournalScreenState extends State<JournalScreen> {
       }
       if (!mounted) return;
 
-      setState(() => _entries[date] = '');
+      _search.updateEntries({..._entries, date: ''});
       await _openEditor(date);
     } finally {
       if (mounted) setState(() => _searchBusy = false);
@@ -254,6 +266,11 @@ class _JournalScreenState extends State<JournalScreen> {
 
   @override
   void dispose() {
+    _favorites.removeListener(_onSearchChanged);
+    _favorites.dispose();
+    _search.removeListener(_onSearchChanged);
+    _search.dispose();
+    _keywordController.dispose();
     _searchController.dispose();
     _settings.dispose();
     super.dispose();
@@ -261,14 +278,15 @@ class _JournalScreenState extends State<JournalScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final dates = _entries.keys.toList()..sort((a, b) => b.compareTo(a));
+    final dates = _search.visibleDates;
+    final favoriteDates = _favorites.datesFor(_entries);
 
     return Scaffold(
       appBar: AppBar(
         backgroundColor: const Color.fromARGB(255, 0, 203, 182),
         title: const Text('Reflective Journaling'),
         centerTitle: true,
-        leadingWidth: 100, 
+        leadingWidth: 100,
         leading: TextButton.icon(
           onPressed: () {
             Navigator.pushReplacement(
@@ -277,11 +295,11 @@ class _JournalScreenState extends State<JournalScreen> {
             );
           },
           icon: const Icon(Icons.arrow_back, size: 18),
-          label: const Text('Home', style: TextStyle(color: Colors.black),),
+          label: const Text('Home', style: TextStyle(color: Colors.black)),
           style: TextButton.styleFrom(
             padding: const EdgeInsets.only(left: 8.0),
             alignment: Alignment.centerLeft,
-            iconColor: Colors.black
+            iconColor: Colors.black,
           ),
         ),
         actions: [
@@ -313,6 +331,26 @@ class _JournalScreenState extends State<JournalScreen> {
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                TextField(
+                  controller: _keywordController,
+                  onChanged: _search.search,
+                  decoration: InputDecoration(
+                    border: const OutlineInputBorder(),
+                    labelText: 'Search journal content',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: _keywordController.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'Clear search',
+                            icon: const Icon(Icons.clear),
+                            onPressed: () {
+                              _keywordController.clear();
+                              _search.search('');
+                            },
+                          ),
+                  ),
+                ),
+                const SizedBox(height: 24),
                 const Text('Find an entry by date'),
                 const SizedBox(height: 8),
                 TextField(
@@ -336,53 +374,114 @@ class _JournalScreenState extends State<JournalScreen> {
                   child: const Text('View'),
                 ),
                 const SizedBox(height: 24),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('Sort by date'),
+                    DropdownButton<JournalSortOrder>(
+                      key: const ValueKey('journal-sort-order'),
+                      value: _search.sortOrder,
+                      onChanged: (order) {
+                        if (order != null) _search.setSortOrder(order);
+                      },
+                      items: JournalSortOrder.values
+                          .map(
+                            (order) => DropdownMenuItem(
+                              value: order,
+                              child: Text(order.label),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                  ],
+                ),
                 Text(
-                  'Recent entries',
+                  _search.searching ? 'Search results' : 'All entries',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 8),
                 if (dates.isEmpty)
-                  const Text('No journal entries yet. Tap + to start writing.')
+                  Text(
+                    _search.searching
+                        ? 'No journal entries match your search.'
+                        : 'No journal entries yet. Tap + to start writing.',
+                  )
                 else
-                  ...dates
-                      .take(10)
-                      .map(
-                        (date) => Card(
-                          child: ListTile(
-                            title: Text(
-                              date,
-                              style: TextStyle(
-                                fontFamily: _settings.font.family,
-                              ),
-                            ),
-                            subtitle: Text(
-                              _entries[date]!.trim().isEmpty
-                                  ? '(Empty entry)'
-                                  : _entries[date]!.replaceAll('\n', ' '),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontFamily: _settings.font.family,
-                              ),
-                            ),
-                            trailing: IconButton(
-                              tooltip: 'Delete entry for $date',
-                              icon: const Icon(
-                                Icons.delete_outline,
-                                color: Colors.red,
-                              ),
-                              onPressed: () => _confirmDeleteEntry(date),
-                            ),
-                            onTap: () => _openEditor(date),
+                  ...dates.map(
+                    (date) => Card(
+                      child: ListTile(
+                        title: Text(
+                          date,
+                          style: TextStyle(fontFamily: _settings.font.family),
+                        ),
+                        subtitle: Text(
+                          _entries[date]!.trim().isEmpty
+                              ? '(Empty entry)'
+                              : _entries[date]!.replaceAll('\n', ' '),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontFamily: _settings.font.family),
+                        ),
+                        trailing: IconButton(
+                          tooltip: 'Delete entry for $date',
+                          icon: const Icon(
+                            Icons.delete_outline,
+                            color: Colors.red,
                           ),
+                          onPressed: () => _confirmDeleteEntry(date),
+                        ),
+                        onTap: () => _openEditor(date),
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 24),
+                Column(
+                  key: const ValueKey('favorite-journals'),
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Favorite journals',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    if (_favorites.message != null) ...[
+                      Text(_favorites.message!),
+                      TextButton(
+                        onPressed: _favorites.load,
+                        child: const Text('Retry favorites'),
+                      ),
+                    ],
+                    if (favoriteDates.isEmpty && _favorites.message == null)
+                      const Text('No favorite journals yet.'),
+                    ...favoriteDates.map(
+                      (date) => Card(
+                        key: ValueKey('favorite-$date'),
+                        child: ListTile(
+                          leading: const Icon(Icons.star),
+                          title: Text(
+                            date,
+                            style: TextStyle(fontFamily: _settings.font.family),
+                          ),
+                          subtitle: Text(
+                            _entries[date]!.trim().isEmpty
+                                ? '(Empty entry)'
+                                : _entries[date]!.replaceAll('\n', ' '),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontFamily: _settings.font.family),
+                          ),
+                          trailing: IconButton(
+                            tooltip: 'Remove $date from favorites',
+                            icon: const Icon(Icons.star),
+                            onPressed: _favorites.removing(date)
+                                ? null
+                                : () => _favorites.remove(date),
+                          ),
+                          onTap: () => _openEditor(date),
                         ),
                       ),
-                const SizedBox(height: 24),
-                Text(
-                  'Favorite journals',
-                  style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ],
                 ),
-                const Text('Favorites will be added in a future user story.'),
               ],
             ),
       floatingActionButton: Column(
@@ -412,5 +511,4 @@ class _JournalScreenState extends State<JournalScreen> {
       ),
     );
   }
-
 }
