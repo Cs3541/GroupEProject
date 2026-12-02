@@ -76,6 +76,13 @@ void main() {
       expect(find.text('Existing reflection'), findsOneWidget);
       await tester.tap(find.text('New Entry'));
       await tester.pumpAndSettle();
+      expect(find.text('Journal Already Exists'), findsOneWidget);
+      expect(find.text('Journal Entry'), findsNothing);
+      expect(await store.reloaded.loadAll(), original);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(date));
+      await tester.pumpAndSettle();
       expect(
         tester.widget<TextField>(find.byType(TextField).last).controller?.text,
         'Existing reflection',

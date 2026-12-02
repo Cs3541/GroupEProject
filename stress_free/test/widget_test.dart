@@ -12,6 +12,7 @@ import 'package:stress_free/views/main_affirmation_screen.dart';
 import 'package:stress_free/views/main_alarm_screen.dart';
 
 import 'support/memory_preferences.dart';
+import 'support/journal_calendar.dart';
 import 'support/fake_auth_service.dart';
 import 'support/firebase_test_backend.dart';
 import 'support/test_journal_store.dart';
@@ -178,8 +179,7 @@ void main() {
       await openJournals(tester, memory, store);
       await tester.tap(find.byTooltip('Select date'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Done'));
-      await tester.pumpAndSettle();
+      await confirmJournalDate(tester);
       await tester.tap(find.text('View'));
       await tester.pumpAndSettle();
       expect(find.text('No journal found'), findsOneWidget);

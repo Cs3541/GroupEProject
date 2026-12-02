@@ -5,6 +5,7 @@ import 'package:stress_free/presenters/journal_search_presenter.dart';
 import 'package:stress_free/views/journal_screen.dart';
 
 import 'support/memory_preferences.dart';
+import 'support/journal_calendar.dart';
 import 'support/test_journal_store.dart';
 
 Future<void> openJournals(
@@ -30,8 +31,7 @@ Future<void> openJournals(
 Future<void> selectToday(WidgetTester tester) async {
   await tester.tap(find.byTooltip('Select date'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Done'));
-  await tester.pumpAndSettle();
+  await confirmJournalDate(tester);
   await tester.tap(find.text('View'));
   await tester.pumpAndSettle();
 }

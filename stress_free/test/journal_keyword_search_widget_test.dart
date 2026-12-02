@@ -4,6 +4,7 @@ import 'package:stress_free/models/journal_preferences_store.dart';
 import 'package:stress_free/views/journal_screen.dart';
 
 import 'support/memory_preferences.dart';
+import 'support/journal_calendar.dart';
 import 'support/test_journal_store.dart';
 
 final keywordField = find.widgetWithText(TextField, 'Search journal content');
@@ -53,8 +54,7 @@ void main() {
   Future<void> viewToday(WidgetTester tester) async {
     await tester.tap(find.byTooltip('Select date'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Done'));
-    await tester.pumpAndSettle();
+    await confirmJournalDate(tester);
     await tester.tap(find.text('View'));
     await tester.pumpAndSettle();
   }
@@ -292,7 +292,7 @@ void main() {
   );
 
   testWidgets(
-    'New Entry saves and reopens today while the query stays active',
+    'New Entry preserves today and the query when another date is cancelled',
     (tester) async {
       final today = DateTime.now().toIso8601String().substring(0, 10);
       await openJournals(tester);
@@ -309,6 +309,13 @@ void main() {
       expectQuery(tester, 'new reflection');
       expect(find.text('A new reflection.'), findsOneWidget);
       await tester.tap(find.text('New Entry'));
+      await tester.pumpAndSettle();
+      expect(find.text('Journal Already Exists'), findsOneWidget);
+      expect((await store.reloaded.loadAll())[today], 'A new reflection.');
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expectQuery(tester, 'new reflection');
+      await tester.tap(find.text(today));
       await tester.pumpAndSettle();
       expect(
         tester.widget<TextField>(find.byType(TextField).last).controller!.text,

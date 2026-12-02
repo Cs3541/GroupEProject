@@ -112,9 +112,8 @@ class _JournalScreenState extends State<JournalScreen> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _confirmDeleteEntry(String date) async {
@@ -148,7 +147,9 @@ class _JournalScreenState extends State<JournalScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Could not delete journal for $date.'),
+          content: Text(
+            'Could not delete journal for $date. Please try again.',
+          ),
           action: SnackBarAction(
             label: 'Retry',
             onPressed: () => _confirmDeleteEntry(date),
@@ -194,8 +195,8 @@ class _JournalScreenState extends State<JournalScreen> {
     final validInitialDate = initialDate.isBefore(firstDate)
         ? firstDate
         : initialDate.isAfter(lastDate)
-            ? lastDate
-            : initialDate;
+        ? lastDate
+        : initialDate;
 
     return showDatePicker(
       context: context,
@@ -349,7 +350,6 @@ class _JournalScreenState extends State<JournalScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: const Color.fromARGB(255, 0, 203, 182),
         title: const Text('Reflective Journaling'),
         centerTitle: true,
         leadingWidth: 100,
@@ -361,14 +361,11 @@ class _JournalScreenState extends State<JournalScreen> {
             );
           },
           icon: const Icon(Icons.arrow_back, size: 18),
-          label: const Text(
-            'Home',
-            style: TextStyle(color: Colors.black),
-          ),
+          label: Text('Home', style: TextStyle(color: colorScheme.onPrimary)),
           style: TextButton.styleFrom(
             padding: const EdgeInsets.only(left: 8),
             alignment: Alignment.centerLeft,
-            iconColor: Colors.black,
+            iconColor: colorScheme.onPrimary,
           ),
         ),
         actions: [
@@ -386,7 +383,9 @@ class _JournalScreenState extends State<JournalScreen> {
                   : Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Text('Could not load journals. Please try again.'),
+                        const Text(
+                          'Could not load journals. Please try again.',
+                        ),
                         const SizedBox(height: 8),
                         ElevatedButton(
                           style: ElevatedButton.styleFrom(
@@ -441,6 +440,10 @@ class _JournalScreenState extends State<JournalScreen> {
                 ),
                 const SizedBox(height: 8),
                 ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: colorScheme.secondary,
+                    foregroundColor: colorScheme.onSecondary,
+                  ),
                   onPressed: _searchBusy ? null : _viewByDate,
                   child: const Text('View'),
                 ),
@@ -563,6 +566,8 @@ class _JournalScreenState extends State<JournalScreen> {
         children: [
           FloatingActionButton.extended(
             heroTag: 'journal_new_entry',
+            backgroundColor: colorScheme.secondary,
+            foregroundColor: colorScheme.onSecondary,
             onPressed: _loading || _loadFailed || _searchBusy || _creatingNew
                 ? null
                 : _createNew,
