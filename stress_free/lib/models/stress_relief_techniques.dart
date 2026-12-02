@@ -1,7 +1,6 @@
 import 'dart:math';
 
-/// A short, original-language summary of guidance from an external source.
-/// Source links are informational; the app does not scrape or call an API.
+
 class StressReliefTechnique {
   const StressReliefTechnique({
     required this.id,
@@ -18,7 +17,7 @@ class StressReliefTechnique {
   final String sourceUrl;
 }
 
-/// Curated, attributed techniques. Add new options here, not in the UI.
+// Curated, attributed techniques. Add new options here, not in the UI.
 const stressReliefTechniques = <StressReliefTechnique>[
   StressReliefTechnique(
     id: 'slow_breathing', // Keeps existing saved favorite IDs working.
@@ -94,43 +93,49 @@ const stressReliefTechniques = <StressReliefTechnique>[
   ),
 ];
 
-/// The local Monday of this calendar week (time set to midnight).
+// The local Monday of this calendar week (time set to midnight).
 DateTime startOfSuggestionWeek(DateTime localDate) {
-  final day = DateTime(localDate.year, localDate.month, localDate.day);
-  return day.subtract(Duration(days: day.weekday - DateTime.monday));
+  // Calendar arithmetic avoids 23/25-hour days around daylight saving.
+  return DateTime(
+    localDate.year,
+    localDate.month,
+    localDate.day - (localDate.weekday - DateTime.monday),
+  );
 }
 
-/// Weekly pseudo-random choice, stable across restarts and devices for a user.
-/// Every technique appears once in each shuffled cycle of seven weeks.
-/// Consecutive weeks never repeat the same technique (even at cycle edges).
-StressReliefTechnique suggestionForWeek(DateTime localDate, String userId) {
-  final start = startOfSuggestionWeek(localDate);
-  final mondayUtc = DateTime.utc(start.year, start.month, start.day);
-  final weekNumber =
-      mondayUtc.difference(DateTime.utc(2024, 1, 1)).inDays ~/ 7;
-  final count = stressReliefTechniques.length;
-  final cycle = weekNumber ~/ count;
-  final position = weekNumber % count;
 
-  List<int> shuffled(int cycleNumber) {
-    final indices = List<int>.generate(count, (i) => i);
-    var seed = 0x811c9dc5;
-    for (final unit in '$userId:$cycleNumber'.codeUnits) {
-      seed ^= unit;
-      seed = (seed * 0x01000193) & 0x7fffffff;
+// Choose an unseen technique that is not in the user's favorites.
+
+StressReliefTechnique? chooseNextStressReliefTechnique({
+  required Set<String> shownIds,
+  required Set<String> favoriteIds,
+  String? previousTechniqueId,
+  Random? random,
+}) {
+  final eligible = stressReliefTechniques
+      .where((technique) => !favoriteIds.contains(technique.id))
+      .toList();
+
+  if (eligible.isEmpty) return null;
+
+  var candidates = eligible
+      .where((technique) => !shownIds.contains(technique.id))
+      .toList();
+
+  if (candidates.isEmpty) {
+    // All non-favorite suggestions have been seen; begin another round.
+    shownIds.clear();
+    candidates = eligible;
+
+    // Avoid showing last week's technique again if another choice exists.
+    if (candidates.length > 1 && previousTechniqueId != null) {
+      candidates = candidates
+          .where((technique) => technique.id != previousTechniqueId)
+          .toList();
     }
-    indices.shuffle(Random(seed));
-    return indices;
   }
 
-  final order = shuffled(cycle);
-  if (count > 2 && cycle > 0) {
-    final previousOrder = shuffled(cycle - 1);
-    if (order.first == previousOrder.last) {
-      final first = order[0];
-      order[0] = order[1];
-      order[1] = first;
-    }
-  }
-  return stressReliefTechniques[order[position]];
+  final picked = candidates[(random ?? Random()).nextInt(candidates.length)];
+  shownIds.add(picked.id);
+  return picked;
 }
