@@ -3,6 +3,7 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as timezone_data;
 import 'package:timezone/timezone.dart' as timezone;
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 
 class NotificationService {
   static const int bedtimeNotificationId = 2000;
@@ -15,6 +16,10 @@ class NotificationService {
 
   // Initialize notifications
   Future<void> initialize() async {
+    if (kIsWeb) {
+      _initialized = true;
+      return;
+    }
     if (_initialized) return;
 
     timezone_data.initializeTimeZones();
@@ -47,6 +52,7 @@ class NotificationService {
   }
 
   Future<void> scheduleBedTimeNotification(TimeOfDay alarmTime) async {
+    if (kIsWeb) return;
     await initialize();
     await cancelNotification(bedtimeNotificationId);
 
@@ -187,6 +193,7 @@ class NotificationService {
 
   // Cancel bedtime notification
   Future<void> cancelBedtimeNotification() async {
+    if (kIsWeb) return;
     await initialize();
     await cancelNotification(bedtimeNotificationId);
   }
