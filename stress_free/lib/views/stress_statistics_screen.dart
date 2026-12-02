@@ -39,6 +39,15 @@ class _StressStatisticsScreenState extends State<StressStatisticsScreen> {
   bool _favoritesLoading = true;
   bool _favoriteSaving = false;
   bool _favoritesLoadFailed = false;
+  bool _switchingSuggestion = false;
+
+  // The Next button should only be enabled when another non-favorite
+  // technique is available. It does not offer the same card again.
+  bool get _canShowNextSuggestion => stressReliefTechniques.any(
+        (technique) =>
+            !_favoriteIds.contains(technique.id) &&
+            technique.id != _weeklyTechnique?.id,
+      );
 
   String get _favoritesStorageKey {
     final uid = FirebaseAuth.instance.currentUser?.uid;
@@ -62,11 +71,13 @@ class _StressStatisticsScreenState extends State<StressStatisticsScreen> {
       .where((technique) => _isFavorite(technique.id))
       .toList();
 
-  // Read the saved weekly choice and shown IDs. Choose a new suggestion only
-  // when the Monday-Sunday week changes (or the saved choice is invalid).
+  // Normally keep the selected technique for the whole calendar week.
+  // The Next button forces a new pick using the SAME stored history and
+  // saves it as this week's active suggestion.
   Future<StressReliefTechnique?> _loadOrChooseWeeklyTechnique(
-    Set<String> favorites,
-  ) async {
+    Set<String> favorites, {
+    bool forceNext = false,
+  }) async {
     final weekStart = _formatDate(startOfSuggestionWeek(DateTime.now()));
     final raw = await _favoritePreferences.getString(_weeklyStorageKey);
 
@@ -89,11 +100,20 @@ class _StressStatisticsScreenState extends State<StressStatisticsScreen> {
         ? savedState['selectedId'] as String
         : null;
 
-    // Keep this week's choice unchanged, even if it is favorited midweek.
-    if (savedState['weekStart'] == weekStart && previousId != null) {
+    // Keep this week's choice unchanged unless Next was explicitly pressed,
+    // even if the user added it to Favorites midweek.
+    if (!forceNext &&
+        savedState['weekStart'] == weekStart &&
+        previousId != null) {
       for (final technique in stressReliefTechniques) {
         if (technique.id == previousId) return technique;
       }
+    }
+
+    // A manual Next should never immediately repeat the current selection.
+    // Include the previously selected ID if an older saved record lost it.
+    if (forceNext && previousId != null) {
+      shownIds.add(previousId);
     }
 
     final chosen = chooseNextStressReliefTechnique(
@@ -154,8 +174,44 @@ class _StressStatisticsScreenState extends State<StressStatisticsScreen> {
     }
   }
 
+  // Immediately switch to another unseen, non-favorite suggestion.
+  // The selected ID and shown-history are persisted together, so this pick
+  // remains on the card after a restart until another Next or a new week.
+  Future<void> _showNextSuggestion() async {
+    if (_favoritesLoading ||
+        _favoritesLoadFailed ||
+        _favoriteSaving ||
+        _switchingSuggestion ||
+        !_canShowNextSuggestion) {
+      return;
+    }
+
+    setState(() => _switchingSuggestion = true);
+    try {
+      final next = await _loadOrChooseWeeklyTechnique(
+        _favoriteIds,
+        forceNext: true,
+      );
+      if (!mounted) return;
+      setState(() => _weeklyTechnique = next);
+    } catch (error) {
+      debugPrint('Could not load next stress relief suggestion: $error');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not load next suggestion: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _switchingSuggestion = false);
+    }
+  }
+
   Future<void> _toggleFavorite(String techniqueId) async {
-    if (_favoritesLoading || _favoritesLoadFailed || _favoriteSaving) return;
+    if (_favoritesLoading ||
+        _favoritesLoadFailed ||
+        _favoriteSaving ||
+        _switchingSuggestion) {
+      return;
+    }
 
     final newFavorites = Set<String>.from(_favoriteIds);
     if (newFavorites.contains(techniqueId)) {
@@ -355,7 +411,10 @@ class _StressStatisticsScreenState extends State<StressStatisticsScreen> {
         actions: [
           IconButton(
             tooltip: 'Refresh statistics',
-            onPressed: _loading || _favoritesLoading || _favoriteSaving
+            onPressed: _loading ||
+                    _favoritesLoading ||
+                    _favoriteSaving ||
+                    _switchingSuggestion
                 ? null
                 : () {
                     _loadRatings();
@@ -494,7 +553,8 @@ class _StressStatisticsScreenState extends State<StressStatisticsScreen> {
                                           : 'Add to favorites',
                                       onPressed: _favoritesLoading ||
                                               _favoritesLoadFailed ||
-                                              _favoriteSaving
+                                              _favoriteSaving ||
+                                              _switchingSuggestion
                                           ? null
                                           : () => _toggleFavorite(weeklyTechnique.id),
                                       icon: Icon(
@@ -572,6 +632,32 @@ class _StressStatisticsScreenState extends State<StressStatisticsScreen> {
                                     label: const Text('Show Original Source Link'),
                                   ),
                                 ),
+                                const SizedBox(height: 8),
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: OutlinedButton.icon(
+                                    icon: const Icon(Icons.navigate_next),
+                                    label: const Text('Next Suggestion'),
+                                    onPressed: _favoritesLoading ||
+                                            _favoritesLoadFailed ||
+                                            _favoriteSaving ||
+                                            _switchingSuggestion ||
+                                            !_canShowNextSuggestion
+                                        ? null
+                                        : _showNextSuggestion,
+                                  ),
+                                ),
+                                if (_switchingSuggestion) ...[
+                                  const SizedBox(height: 4),
+                                  const LinearProgressIndicator(),
+                                ],
+                                if (!_canShowNextSuggestion) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'No other non-favorite techniques are available.',
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                ],
                                 if (_isFavorite(weeklyTechnique.id)) ...[
                                   const SizedBox(height: 8),
                                   const Chip(
@@ -629,7 +715,7 @@ class _StressStatisticsScreenState extends State<StressStatisticsScreen> {
                               onTap: () => _showSavedTechnique(technique),
                               trailing: IconButton(
                                 tooltip: 'Remove from favorites',
-                                onPressed: _favoriteSaving
+                                onPressed: _favoriteSaving || _switchingSuggestion
                                     ? null
                                     : () => _toggleFavorite(technique.id),
                                 icon: const Icon(
