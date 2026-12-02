@@ -59,9 +59,9 @@ class _SleepStatsScreenState extends State<SleepStatsScreen> {
 
   double getGraphInterval() {
     if (_selectedPeriod == _periodFilters[0]) {return 1;
-    } else if (_selectedPeriod == _periodFilters[1]) {return 3;
-    }  else if (_selectedPeriod == _periodFilters[2]) { return 7;
-    }  else if (_selectedPeriod == _periodFilters[3]) {return 14; 
+    } else if (_selectedPeriod == _periodFilters[1]) {return 7;
+    }  else if (_selectedPeriod == _periodFilters[2]) { return 14;
+    }  else if (_selectedPeriod == _periodFilters[3]) {return 30; 
     } else {return 30;}
   }
   String formatTimeText(double value) {
@@ -101,138 +101,173 @@ class _SleepStatsScreenState extends State<SleepStatsScreen> {
       appBar: AppBar(title: Text('Sleep Statistics')),
       body: _isLoading ? Center(child: CircularProgressIndicator()):
         SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('Time Period:', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-                  DropdownButton<String>(
-                    value: _selectedPeriod,
-                    items: _periodFilters.map((period) {
-                      return DropdownMenuItem<String>(value: period, child: Text(period));
-                    }).toList(),
-                    onChanged: (String? newPeriod) {
-                      if (newPeriod != null) {
-                        setState(() {
-                          _selectedPeriod = newPeriod;
-                          DateTime? startingDate = selectSampleStart(_selectedPeriod);
-                          _filteredSessions = widget.sPresenter.getFilteredSessions(startingDate);
-                          _sampleSize = widget.sPresenter.getSampleSize(_filteredSessions);
-                        });
-                      }
-                    },
-                  )
-                ],
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Sample Size: ', 
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-                  Text('$_sampleSize Sleep Sessions in $_selectedPeriod', style: TextStyle(fontSize: 30))
-                  ]
-              ),
-              Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('Average Sleep Duration: ', 
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-                  Text(formatTimeText(avgDuration.inMinutes/60), style: TextStyle(fontSize: 30))
-                  ]
-              ),
-              Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('Average Bedtime: ', 
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-                  Text(formattedSleepAvg, style: TextStyle(fontSize: 30))
-                  ]
-              ),
-              Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('Average Wake Up Time: ', 
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-                  Text(formattedWakeAvg, style: TextStyle(fontSize: 30))
-                  ]
-              ),
-              Text('Sleep Duration Over Time:', 
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-              SizedBox(
-                height: 300,
-                width: 400,
-                child: 
-                  LineChart(
-                    LineChartData(
-                      lineTouchData: LineTouchData(
-                        enabled: true,
-                        touchTooltipData: LineTouchTooltipData(
-                          getTooltipItems: (touchedSpots) {
-                            return touchedSpots.map((spot) {
-                              return LineTooltipItem(
-                                formatTimeText(spot.y),
-                                const TextStyle(color: Colors.white)
-                              );
-                            }).toList();
-                          },
-                        ),
-                      ),
-                      maxX: _filteredSessions.isNotEmpty
-                        ? spots.map((s) => s.x).reduce((a, b) => a > b ? a : b) + 0.25
-                        : 1,
-                      minY: _filteredSessions.isNotEmpty
-                        ? spots.map((s) => s.y).reduce((a, b) => a < b ? a : b) - 0.25
-                        :1,
-                      maxY: _filteredSessions.isNotEmpty
-                        ? spots.map((s) => s.y).reduce((a, b) => a> b ? a : b) + 0.25
-                        : 1,
-                      titlesData: FlTitlesData(
-                        topTitles: AxisTitles(
-                          sideTitles: SideTitles(showTitles: false)
-                        ),
-                        rightTitles: AxisTitles(
-                          sideTitles: SideTitles(showTitles: false)
-                        ),
-                        leftTitles: AxisTitles(
-                          sideTitles: SideTitles(
-                            showTitles: true,
-                            reservedSize: 55,
-                            getTitlesWidget: (value, meta) {
-                              if (value == meta.max || value == meta.min) {
-                                return const SizedBox.shrink();
-                              }
-                              return Text(formatTimeText(value));
-                            },
-                          )
-                        ),
-                        bottomTitles: AxisTitles(
-                          sideTitles: SideTitles(
-                            showTitles: true,
-                            interval: getGraphInterval(),
-                            getTitlesWidget: (value, meta) {
-                              if (reference == null) {
-                                return const Text('');
-                              }
-                              if (value == meta.max) {
-                                return const SizedBox.shrink();
-                              }
-                              DateTime date = reference.add(Duration(days: value.toInt()));
-                              return Text(DateFormat('M/d').format(date));   
+           child: Padding(
+            padding: const EdgeInsets.all(12.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Time Period:',
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                        ), 
+                        DropdownButton<String>(
+                          value: _selectedPeriod,
+                          items: _periodFilters.map((period) {
+                            return DropdownMenuItem<String>(value: period, child: Text(period));
+                          }).toList(),
+                          onChanged: (String? newPeriod) {
+                            if (newPeriod != null) {
+                              setState(() {
+                                _selectedPeriod = newPeriod;
+                                DateTime? startingDate = selectSampleStart(_selectedPeriod);
+                                _filteredSessions = widget.sPresenter.getFilteredSessions(startingDate);
+                                _sampleSize = widget.sPresenter.getSampleSize(_filteredSessions);
+                              });
                             }
-                          )
+                          },
                         )
-                      ),
-                      lineBarsData: [
-                        LineChartBarData(
-                          spots: spots
-                        )
+                      ]
+                    ),
+                  )
+                ),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Sample Size:',
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                        ),
+                        Text('$_sampleSize Sleep Sessions', style: TextStyle(fontSize: 30)),
+                        Text('in $_selectedPeriod', style: TextStyle(fontSize: 15)),
+                      ],
+                    ),
+                  ),
+                ),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Average Sleep Duration: ', 
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                        Text(formatTimeText(avgDuration.inMinutes/60), style: TextStyle(fontSize: 30))
+                      ]
+                    )
+                  )
+                ),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Average Bedtime: ', 
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                        Text(formattedSleepAvg, style: TextStyle(fontSize: 30))
                       ]
                     ) 
                   )
-              )
-            ]
+                ),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Average Wake Up Time: ', 
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                        Text(formattedWakeAvg, style: TextStyle(fontSize: 30))
+                      ]
+                    )
+                  )
+                
+                ),
+                Text('Sleep Duration Over Time:', 
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                SizedBox(
+                  height: 300,
+                  width: 400,
+                  child: 
+                    LineChart(
+                      LineChartData(
+                        lineTouchData: LineTouchData(
+                          enabled: true,
+                          touchTooltipData: LineTouchTooltipData(
+                            getTooltipItems: (touchedSpots) {
+                              return touchedSpots.map((spot) {
+                                return LineTooltipItem(
+                                  formatTimeText(spot.y),
+                                  const TextStyle(color: Colors.white)
+                                );
+                              }).toList();
+                            },
+                          ),
+                        ),
+                        maxX: _filteredSessions.isNotEmpty
+                          ? spots.map((s) => s.x).reduce((a, b) => a > b ? a : b) + 0.25
+                          : 1,
+                        minY: _filteredSessions.isNotEmpty
+                          ? spots.map((s) => s.y).reduce((a, b) => a < b ? a : b) - 0.25
+                          :1,
+                        maxY: _filteredSessions.isNotEmpty
+                          ? spots.map((s) => s.y).reduce((a, b) => a> b ? a : b) + 0.25
+                          : 1,
+                        titlesData: FlTitlesData(
+                          topTitles: AxisTitles(
+                            sideTitles: SideTitles(showTitles: false)
+                          ),
+                          rightTitles: AxisTitles(
+                            sideTitles: SideTitles(showTitles: false)
+                          ),
+                          leftTitles: AxisTitles(
+                            sideTitles: SideTitles(
+                              showTitles: true,
+                              reservedSize: 55,
+                              getTitlesWidget: (value, meta) {
+                                if (value == meta.max || value == meta.min) {
+                                  return const SizedBox.shrink();
+                                }
+                                return Text(formatTimeText(value));
+                              },
+                            )
+                          ),
+                          bottomTitles: AxisTitles(
+                            sideTitles: SideTitles(
+                              showTitles: true,
+                              interval: getGraphInterval(),
+                              getTitlesWidget: (value, meta) {
+                                if (reference == null) {
+                                  return const Text('');
+                                }
+                                if (value == meta.max) {
+                                  return const SizedBox.shrink();
+                                }
+                                DateTime date = reference.add(Duration(days: value.toInt()));
+                                return Text(DateFormat('M/d').format(date));   
+                              }
+                            )
+                          )
+                        ),
+                        lineBarsData: [
+                          LineChartBarData(
+                            spots: spots
+                          )
+                        ]
+                      ) 
+                    )
+                )
+              ]
+            )
           )
         )
     );

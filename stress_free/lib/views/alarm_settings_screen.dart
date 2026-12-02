@@ -199,7 +199,8 @@ class _AlarmSettingsScreenState extends State<AlarmSettingsScreen> {
           ),
           ElevatedButton(
             onPressed:_isSaving ? null: _save, 
-            child: const Text('Save')),
+            child: const Text('Save')
+          )
         ],
       ),
     );
