@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import '../models/alarm_model.dart';
+import 'notification_service.dart';
 
 class AlarmPresenter {
   final Alarm _alarm;
+  final NotificationService _notificationService = NotificationService();
   String? _error;
 
   bool _alarmStopped = false;
@@ -62,6 +64,7 @@ class AlarmPresenter {
         savedAlarm.alarmName,
       );
     }
+    await _syncBedtimeNotification();
   }
 
   Future<bool> updateAlarm(
@@ -88,8 +91,6 @@ class AlarmPresenter {
     _alarm.updateAlarm(alarmOn, alarmTime, alarmSound, notificationsOn, mathStop, name);
     try {
       await _alarm.saveAlarm();
-      _error = null;
-      return true;
     } catch (e) {
       _alarm.updateAlarm(
       oldAlarmOn,
@@ -101,6 +102,13 @@ class AlarmPresenter {
       );
       return false;
     }
+    _error = null;
+    try {
+      await _syncBedtimeNotification();
+    } catch (e) {
+      debugPrint('Failed to update: $e');
+    }
+    return true;
   }
 
   void checkAlarmTime() {
@@ -151,6 +159,15 @@ class AlarmPresenter {
       return true;
     } else {
       return false;
+    }
+  }
+
+  Future<void> _syncBedtimeNotification() async {
+    if (_alarm.alarmOn && _alarm.notificationsOn) {
+      await _notificationService.scheduleBedTimeNotification(
+        _alarm.alarmTime);
+    } else {
+      await _notificationService.cancelBedtimeNotification();
     }
   }
 }
