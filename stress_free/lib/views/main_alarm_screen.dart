@@ -169,6 +169,7 @@ class _MainAlarmScreenState extends State<MainAlarmScreen> {
     return end;
   }
 
+  
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -249,31 +250,28 @@ class _MainAlarmScreenState extends State<MainAlarmScreen> {
                 "Snoozing Until: ${TimeOfDay.fromDateTime(_alarmPresenter.snoozeTime).format(context)}",
               ),
 
+            const SizedBox(height: 10),
+
             SizedBox(
               width: double.infinity,
               height: 90,
-              child: 
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
                   backgroundColor: colorScheme.secondary,
                   foregroundColor: colorScheme.onSecondary,
                 ),
-                  onPressed: _alarmPresenter.isRinging || _alarmPresenter.snoozing ?() async {
-                    if (_alarmPresenter.mathStop == false) {
-                       _alarmPresenter.stopAlarm();
-                    } else {
-                      bool? end = await doMathDialog();
-                      if (end == true) {
-                        _alarmPresenter.stopAlarm();
-                      }
-                    }
-                  }: null,
-                  child: const Text('Stop Alarm', style: TextStyle(fontSize: 20))
-                ),
                 onPressed:
-                    _alarmPresenter.isRinging || _alarmPresenter.snoozing
-                        ? () {
-                            _alarmPresenter.stopAlarm();
+                    _alarmPresenter.isRinging ||
+                            _alarmPresenter.snoozing
+                        ? () async {
+                            if (_alarmPresenter.mathStop == false) {
+                              _alarmPresenter.stopAlarm();
+                            } else {
+                              bool? end = await doMathDialog();
+                              if (end == true) {
+                                _alarmPresenter.stopAlarm();
+                              }
+                            }
                           }
                         : null,
                 child: const Text(
@@ -451,3 +449,4 @@ class _MainAlarmScreenState extends State<MainAlarmScreen> {
     );
   }
 }
+

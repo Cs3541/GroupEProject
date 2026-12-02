@@ -42,13 +42,9 @@ dependencies:
   flutter_local_notifications: ^23.0.4
   intl: ^0.20.3
   fl_chart: ^1.3.2
-<<<<<<< HEAD
-  timezone: ^0.11.2
-  flutter_timezone: ^5.1.1
-=======
+
   flutter_timezone: ^5.1.1
   timezone: ^0.11.2
->>>>>>> ba7e4f1 (Added Plant Logic, Added App Icon)
 
 dev_dependencies:
   flutter_test:

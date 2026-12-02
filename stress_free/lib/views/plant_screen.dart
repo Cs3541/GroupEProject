@@ -141,10 +141,11 @@ class _PlantScreenState extends State<PlantScreen> {
   Widget build(BuildContext context) {
     final state = _plantState;
     final canWater = _presenter.canWater;
+    final colorScheme = Theme.of(context).colorScheme;
+
 
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: const Color.fromRGBO(203, 59, 255, 1),
         title: const Text("Plant Care"),
         centerTitle: true,
         leadingWidth: 100,
@@ -156,11 +157,11 @@ class _PlantScreenState extends State<PlantScreen> {
             );
           },
           icon: const Icon(Icons.arrow_back, size: 18),
-          label: const Text('Home', style: TextStyle(color: Colors.black)),
+          label: Text('Home', style: TextStyle(color: colorScheme.onPrimary),),
           style: TextButton.styleFrom(
             padding: const EdgeInsets.only(left: 8.0),
             alignment: Alignment.centerLeft,
-            iconColor: Colors.black,
+            iconColor: colorScheme.onPrimary,
           ),
         ),
       ),
