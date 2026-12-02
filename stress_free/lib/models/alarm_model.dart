@@ -7,12 +7,14 @@ class Alarm {
   TimeOfDay _alarmTime;
   String _alarmSound;
   bool _notificationsOn;
+  bool _mathStop;
   String _alarmName;
-
+  
   bool get alarmOn => _alarmOn;
   TimeOfDay get alarmTime => _alarmTime;
   String get alarmSound => _alarmSound;
   bool get notificationsOn => _notificationsOn;
+  bool get mathStop => _mathStop;
   String get alarmName => _alarmName;
 
   static final _firestore = FirebaseFirestore.instance;
@@ -23,11 +25,13 @@ class Alarm {
     required TimeOfDay alarmTime,
     required String alarmSound,
     required bool notificationsOn,
+    required bool mathStop,
     required String alarmName,
   }) : _alarmOn = alarmOn,
        _alarmTime = alarmTime,
        _alarmSound = alarmSound,
        _notificationsOn = notificationsOn,
+       _mathStop = mathStop,
        _alarmName = alarmName;
 
   void updateAlarm(
@@ -35,12 +39,14 @@ class Alarm {
     TimeOfDay alarmTime,
     String alarmSound,
     bool notificationsOn,
+    bool mathStop,
     String alarmName,
   ) {
     _alarmOn = alarmOn;
     _alarmTime = alarmTime;
     _alarmSound = alarmSound;
     _notificationsOn = notificationsOn;
+    _mathStop = mathStop;
     _alarmName = alarmName;
   }
 
@@ -55,6 +61,7 @@ class Alarm {
       'alarmTimeMinute': _alarmTime.minute,
       'alarmSound': _alarmSound,
       'notificationsOn': _notificationsOn,
+      'mathStop': _mathStop,
       'alarmName': _alarmName,
       'userId': userId
     });
@@ -78,6 +85,7 @@ class Alarm {
       ),
       alarmSound: data['alarmSound'] as String,
       notificationsOn: data['notificationsOn'] as bool,
+      mathStop: data['mathStop'] as bool,
       alarmName: data['alarmName'] as String,
     );
   }

@@ -23,6 +23,7 @@ class _AlarmSettingsScreenState extends State<AlarmSettingsScreen> {
   late TimeOfDay _alarmTime;
   late String _alarmSound;
   late bool _notificationsOn;
+  late bool _mathStop;
   late String _alarmName;
   String? _nameError;
 
@@ -35,6 +36,7 @@ class _AlarmSettingsScreenState extends State<AlarmSettingsScreen> {
     _alarmTime = widget._alarmPresenter.alarmTime;
     _alarmSound = widget._alarmPresenter.alarmSound;
     _notificationsOn = widget._alarmPresenter.notificationsOn;
+    _mathStop = widget._alarmPresenter.mathStop;
     _alarmName = widget._alarmPresenter.alarmName;
   }
 
@@ -49,6 +51,7 @@ class _AlarmSettingsScreenState extends State<AlarmSettingsScreen> {
       _alarmTime,
       _alarmSound,
       _notificationsOn,
+      _mathStop,
       _alarmName,
     );
     if (!mounted) return;
@@ -154,9 +157,20 @@ class _AlarmSettingsScreenState extends State<AlarmSettingsScreen> {
               Switch(
                 value: _notificationsOn,
                 onChanged: (value) => setState(() => _notificationsOn = value),
-              ),
+              )
             ],
           ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Complete Math Problem to Stop:'),
+              Switch(
+                value: _mathStop,
+                onChanged: (value) => setState(() => _mathStop = value),
+              )
+            ],
+          ),
+
           Row(
             // Alarm Name
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
