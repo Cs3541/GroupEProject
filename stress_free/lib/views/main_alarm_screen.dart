@@ -64,6 +64,7 @@ class _MainAlarmScreenState extends State<MainAlarmScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Could not load alarm settings')),
       );
+      debugPrint('Error loading alarm: $e');
     }
   }
 
