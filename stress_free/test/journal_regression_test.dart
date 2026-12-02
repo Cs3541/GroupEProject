@@ -3,16 +3,20 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stress_free/models/journal_preferences_store.dart';
-import 'package:stress_free/models/journal_store.dart';
 import 'package:stress_free/views/journal_screen.dart';
 
 import 'support/memory_preferences.dart';
+import 'support/test_journal_store.dart';
 
-Future<void> openJournals(WidgetTester tester, MemoryPreferences memory) async {
+Future<void> openJournals(
+  WidgetTester tester,
+  MemoryPreferences memory,
+  TestJournalStore store,
+) async {
   await tester.pumpWidget(
     MaterialApp(
       home: JournalScreen(
-        store: JournalStore(preferences: memory),
+        store: store,
         preferences: JournalPreferencesStore(preferences: memory),
       ),
     ),
@@ -25,13 +29,13 @@ void main() {
     'failed load blocks editing until retry verifies existing entries',
     (tester) async {
       final memory = MemoryPreferences();
-      final store = JournalStore(preferences: memory);
+      final store = TestJournalStore();
       final date = DateTime.now().toIso8601String().substring(0, 10);
       await store.saveEntry(date, 'Existing reflection');
-      final original = memory.values[JournalStore.storageKey];
-      memory.failReads = true;
+      final original = await store.reloaded.loadAll();
+      store.failReads = true;
 
-      await openJournals(tester, memory);
+      await openJournals(tester, memory, store);
       expect(
         find.text('Could not load journals. Please try again.'),
         findsOneWidget,
@@ -51,26 +55,33 @@ void main() {
       );
 
       // A recovered backend alone must not make the unverified cache editable.
-      memory.failReads = false;
+      store.failReads = false;
       await tester.tap(find.text('New Entry'));
       await tester.pumpAndSettle();
       expect(find.text('Journal Entry'), findsNothing);
-      expect(memory.values[JournalStore.storageKey], original);
+      expect(await store.reloaded.loadAll(), original);
 
       final load = Completer<void>();
-      memory.readDelays[JournalStore.storageKey] = load.future;
+      store.readDelay = load.future;
       await tester.tap(find.text('Retry'));
       await tester.pump();
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
       await tester.tap(find.text('New Entry'));
       await tester.pump();
       expect(find.text('Journal Entry'), findsNothing);
-      expect(memory.values[JournalStore.storageKey], original);
+      expect(await store.reloaded.loadAll(), original);
 
       load.complete();
       await tester.pumpAndSettle();
       expect(find.text('Existing reflection'), findsOneWidget);
       await tester.tap(find.text('New Entry'));
+      await tester.pumpAndSettle();
+      expect(find.text('Journal Already Exists'), findsOneWidget);
+      expect(find.text('Journal Entry'), findsNothing);
+      expect(await store.reloaded.loadAll(), original);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(date));
       await tester.pumpAndSettle();
       expect(
         tester.widget<TextField>(find.byType(TextField).last).controller?.text,
@@ -78,7 +89,7 @@ void main() {
       );
       await tester.tap(find.byTooltip('Save and go back'));
       await tester.pumpAndSettle();
-      expect(memory.values[JournalStore.storageKey], original);
+      expect(await store.reloaded.loadAll(), original);
       expect(await store.loadAll(), {date: 'Existing reflection'});
     },
   );
@@ -88,15 +99,15 @@ void main() {
       'delayed deletion blocks Back and reports ${fails ? 'failure' : 'success'}',
       (tester) async {
         final memory = MemoryPreferences();
-        final store = JournalStore(preferences: memory);
+        final store = TestJournalStore();
         await store.saveEntry('2026-10-28', 'Keep until deletion finishes');
-        await openJournals(tester, memory);
+        await openJournals(tester, memory, store);
         await tester.tap(find.byTooltip('Journal settings'));
         await tester.pumpAndSettle();
 
         final deletion = Completer<void>();
-        memory.removalDelays[JournalStore.storageKey] = deletion.future;
-        memory.failRemoval = fails;
+        store.deletionDelay = deletion.future;
+        store.failDeletion = fails;
         await tester.tap(find.text('Clear All Journals'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Delete'));
@@ -106,7 +117,7 @@ void main() {
         await tester.binding.handlePopRoute();
         await tester.pump(const Duration(milliseconds: 400));
         expect(find.text('Change Font'), findsOneWidget);
-        expect(memory.removals, 0);
+        expect(store.deletions, 0);
 
         deletion.complete();
         await tester.pumpAndSettle();
@@ -139,10 +150,10 @@ void main() {
       'delayed font save blocks Back and reports ${fails ? 'failure' : 'success'}',
       (tester) async {
         final memory = MemoryPreferences();
-        final store = JournalStore(preferences: memory);
+        final store = TestJournalStore();
         await store.saveEntry('2026-10-28', 'Font preview');
-        final original = memory.values[JournalStore.storageKey];
-        await openJournals(tester, memory);
+        final original = await store.reloaded.loadAll();
+        await openJournals(tester, memory, store);
         await tester.tap(find.byTooltip('Journal settings'));
         await tester.pumpAndSettle();
 
@@ -182,7 +193,7 @@ void main() {
           await JournalPreferencesStore(preferences: memory).loadFont(),
           expectedFont,
         );
-        expect(memory.values[JournalStore.storageKey], original);
+        expect(await store.reloaded.loadAll(), original);
       },
     );
   }

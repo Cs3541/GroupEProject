@@ -9,6 +9,7 @@ import 'package:stress_free/views/login_view.dart';
 import 'package:stress_free/views/signup_view.dart';
 
 import 'support/fake_auth_service.dart';
+import 'support/firebase_test_backend.dart';
 
 const emailField = Key('auth-email');
 const passwordField = Key('auth-password');
@@ -36,6 +37,10 @@ Future<void> fillCredentials(WidgetTester tester, {bool signup = false}) async {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final backend = FirebaseTestBackend();
+  setUpAll(backend.initialize);
+  setUp(backend.reset);
   late FakeAuthService auth;
   setUp(() => auth = FakeAuthService());
   tearDown(() => auth.dispose());
