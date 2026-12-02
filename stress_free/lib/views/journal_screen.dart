@@ -424,6 +424,7 @@ class _JournalScreenState extends State<JournalScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     final dates = _entries.keys.toList()
       ..sort((a, b) => b.compareTo(a));
 
